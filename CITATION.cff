@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+authors:
+  - family-names: "Data"
+    given-names: "SAFEHR"
+    email: "arindam.saha@ucl.ac.uk"
+repository-code: "https://github.com/SAFEHR-data/pixl-validate"
+title: "PIXL Validate: Application to allow easy validation of DICOM studies and persist the output"
+license: "MIT"
