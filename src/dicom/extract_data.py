@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from matplotlib.figure import Figure
 from pydicom.pixels.utils import pixel_array
 
 if TYPE_CHECKING:
@@ -32,6 +33,20 @@ class DicomSeriesPreview:
     datasets: tuple[Dataset, ...]
     first_image: DicomImage | None = None
     last_image: DicomImage | None = None
+
+
+@dataclass(kw_only=True, frozen=True)
+class DicomSeriesDisplay:
+    """
+    Up to two endpoint figures and metadata dictionaries in dataset input order.
+
+    Each metadata dictionary maps a tag string to its metadata_rows entry.
+    Tags preserve private fields whose keywords may be empty or duplicated.
+    Figures and nested dictionaries remain mutable despite the frozen wrapper.
+    """
+
+    images: tuple[Figure, ...]
+    metadata: tuple[dict[str, dict[str, str]], ...]
 
 
 class DicomPreviewError(RuntimeError):
@@ -219,3 +234,54 @@ def metadata_rows(dataset: Dataset) -> list[dict[str, str]]:
         )
 
     return rows
+
+
+def image_to_figure(image: DicomImage) -> Figure:
+    """
+    Plot a decoded frame in a standalone Matplotlib figure with hidden axes.
+
+    Two-dimensional pixels use grayscale (reversed for MONOCHROME1); decoded
+    RGB arrays retain their colors. Matplotlib scales grayscale values to the
+    frame's range. No modality/VOI LUT, windowing, palette lookup, or pixel-spacing
+    correction is applied. This is a basic view of the decoded pixel array.
+
+    The figure can be embedded or saved with savefig. It is not registered with
+    pyplot, does not open a window, and does not modify the input pixels.
+    """
+    figure = Figure()
+    axes = figure.subplots()
+    if image.pixels.ndim == 2:  # noqa: PLR2004
+        cmap = (
+            "gray_r"
+            if image.dataset.get("PhotometricInterpretation") == "MONOCHROME1"
+            else "gray"
+        )
+        axes.imshow(image.pixels, cmap=cmap, interpolation="nearest", origin="upper")
+    else:
+        axes.imshow(image.pixels, interpolation="nearest", origin="upper")
+    axes.set_axis_off()
+    return figure
+
+
+def render_series_preview(preview: DicomSeriesPreview) -> DicomSeriesDisplay:
+    """
+    Combine endpoint figures with tag-keyed metadata for every source dataset.
+
+    Images are in first/last order. A shared single-frame endpoint is rendered
+    once; empty or metadata-only previews have no figures. Metadata retains the
+    preview's dataset order, including datasets without images. Pixel data is
+    already decoded, so rendering never reads files or invokes a DICOM decoder.
+    """
+    images = []
+    if preview.first_image is not None:
+        images.append(image_to_figure(preview.first_image))
+    if preview.last_image is not None and preview.last_image is not preview.first_image:
+        images.append(image_to_figure(preview.last_image))
+
+    return DicomSeriesDisplay(
+        images=tuple(images),
+        metadata=tuple(
+            {row["Tag"]: row for row in metadata_rows(dataset)}
+            for dataset in preview.datasets
+        ),
+    )
