@@ -135,6 +135,92 @@ There is no application entry point yet. The preprocessing and rendering
 functions can be used from Python; Streamlit launch and container instructions
 will be added when the review application is implemented.
 
+### Example Scripts
+
+After installing the project in editable mode, run these commands from the
+repository root with that Python environment active. Each script supports
+`--help`. No Streamlit app is needed. The default MR sample is downloaded by
+pydicom on first use and cached under `~/.pydicom/data/`; subsequent runs reuse
+the cached file. Initial use therefore requires network access.
+
+Render pydicom's multi-frame MR sample and print its metadata
+dictionary as JSON:
+
+```sh
+python -m examples.pydicom_samples
+```
+
+The default `emri_small.dcm` contains ten 64×64 MR frames in one DICOM dataset,
+showing anatomical detail rather than radiation-dose grids. This creates
+`emri_small.dcm`, `first.png`, `last.png`, and `metadata.json` in
+`outputs/emri_small/`.
+The previews show the first and last stored frames. Generated files under
+`outputs/` are ignored by Git.
+Use `--output PATH` to choose another destination. Paths are relative to the
+current working directory. The metadata dictionary printed to standard output
+is keyed by DICOM tag, retaining each element's name, keyword, VR, and formatted
+value.
+Output directories are created if needed and can be reused. Re-running an
+example overwrites its generated PNGs, metadata JSON, and copied sample file.
+Endpoint PNGs no longer needed by the new preview are removed; unrelated files
+are retained. This also applies to directories selected with `--output`.
+
+Use `--sample CT_small.dcm` or `--sample MR_small.dcm` for a single-frame example:
+
+```sh
+python -m examples.pydicom_samples --sample CT_small.dcm
+```
+
+The CT and MR samples default to `outputs/CT_small/` and `outputs/MR_small/`.
+Each sample is processed separately; unrelated samples are
+not combined into a series. The sample files are used unchanged. The bundled
+CT and single-frame MR alternatives can be used without downloading data.
+
+Print the default MR sample's metadata dictionary without rendering any images:
+
+```sh
+python -m examples.inspect_metadata
+```
+
+Alternatively supply a DICOM file path:
+
+```sh
+python -m examples.inspect_metadata outputs/emri_small/emri_small.dcm
+```
+
+This uses `metadata_rows()` without decoding pixels, then keys the rows by tag.
+Binary values are hidden and sequences are summarized, matching the current
+metadata display behavior.
+
+Export a series preview using the same multi-frame MR sample:
+
+```sh
+python -m examples.preview_series
+```
+
+With no file paths, this uses stored frame order automatically and downloads
+the sample if it is not cached. Alternatively, supply local files belonging to
+one series:
+
+```sh
+python -m examples.preview_series outputs/emri_small/emri_small.dcm --input-order
+```
+
+The local-file example defaults to `outputs/series/`; `--output PATH` overrides
+it. Supply multiple file paths to preview your own series. This example calls
+`build_series_preview()` and `render_series_preview()`, then saves the figures
+and metadata from `DicomSeriesDisplay`. Images are ordered by `InstanceNumber`.
+Add `--input-order` to explicitly use argument order instead, for example when
+instance numbers are absent or duplicated. Mixed series are rejected.
+The command above explicitly uses stored frame order within the sample
+dataset.
+
+The export contains up to two PNGs: a single-frame series produces only
+`first.png`, and a metadata-only series produces no PNGs. `metadata.json` is a
+list in input-file order, with each dataset represented by a dictionary keyed
+by DICOM tag. It is a metadata export, not a recorded validation decision.
+Compressed images may require additional pydicom decoding plugins.
+
 ### Running Tests
 
 Tests can be run across all compatible Python versions in isolated environments
