@@ -31,15 +31,15 @@ def main() -> None:
     output = args.output or Path("outputs") / Path(args.sample).stem
 
     path = data.get_testdata_file(args.sample, download=True)
-    if path is None:
+    if not isinstance(path, str):
         parser.error(f"The pydicom sample {args.sample} is unavailable.")
-    dataset = dcmread(path)  # pyright: ignore[reportArgumentType]
+    dataset = dcmread(path)
     # Each sample is a separate series. RT Dose has no InstanceNumber, so use
     # stored frame order within this single dataset explicitly.
     preview = build_series_preview([dataset], order_key=None)
     display = render_series_preview(preview)
     save_display(display, output)
-    copyfile(path, output / args.sample)  # pyright: ignore[reportArgumentType]
+    copyfile(path, output / args.sample)
     json.dump(display.metadata[0], sys.stdout, indent=2, ensure_ascii=False)
     sys.stdout.write("\n")
 
