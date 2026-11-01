@@ -135,6 +135,36 @@ There is no application entry point yet. The preprocessing and rendering
 functions can be used from Python; Streamlit launch and container instructions
 will be added when the review application is implemented.
 
+### Development Commands
+
+With GNU Make and uv installed, run these targets from the repository root.
+Commands use the locked project environment with development and test
+dependencies; no manual virtual environment activation is needed.
+
+| Command                 | Purpose                                      |
+| ----------------------- | -------------------------------------------- |
+| `make` or `make help`   | List available targets                       |
+| `make sync`             | Install development and test dependencies    |
+| `make test`             | Run the test suite                           |
+| `make typecheck`        | Run ty                                       |
+| `make pre-commit`       | Run every pre-commit hook against all files  |
+| `make examples`         | Run all three examples in sequence           |
+| `make example-metadata` | Print the default sample metadata dictionary |
+| `make example-sample`   | Export sample images and metadata            |
+| `make example-series`   | Export a series preview                      |
+
+Select a hook with `HOOK` or pass options through `ARGS`:
+
+```sh
+make test ARGS="-q"
+make pre-commit HOOK=ty
+make example-sample ARGS="--sample CT_small.dcm"
+make example-series ARGS="--output outputs/custom-series"
+```
+
+Examples use the defaults described below, including `outputs/` destinations
+and a sample download on first use. Pre-commit hooks may format files in place.
+
 ### Example Scripts
 
 After installing the project in editable mode, run these commands from the
@@ -237,6 +267,22 @@ pytest tests
 ```
 
 again from the root of the repository.
+
+### Type Checking
+
+Run ty against the source code, tests, and examples using the project's locked
+dependencies, including the test dependency group:
+
+```sh
+uv run --locked --group test ty check
+```
+
+The [official ty hook](https://github.com/astral-sh/ty-pre-commit) also runs
+through pre-commit locally and in the existing linting CI workflow:
+
+```sh
+uv run --locked --group test pre-commit run ty --all-files
+```
 
 ### Building Documentation
 

@@ -55,12 +55,12 @@ def main() -> None:
         datasets = [dcmread(path) for path in args.files]
     else:
         sample_path = data.get_testdata_file("emri_small.dcm", download=True)
-        if sample_path is None:
+        if not isinstance(sample_path, str):
             parser.error(
                 "The pydicom sample emri_small.dcm is unavailable. "
                 "Check network access on first use."
             )
-        datasets = [dcmread(sample_path)]  # pyright: ignore[reportArgumentType]
+        datasets = [dcmread(sample_path)]
 
     # Use the stored frame order for the single-dataset default sample.
     if args.input_order or not args.files:
