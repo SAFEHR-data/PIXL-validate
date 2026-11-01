@@ -1,8 +1,6 @@
 # Copyright (c) 2026 SAFEHR Data
 """Build endpoint previews and table-ready metadata from loaded DICOM datasets."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 

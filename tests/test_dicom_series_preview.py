@@ -1,8 +1,6 @@
 # Copyright (c) 2026 SAFEHR Data
 """Behavioral tests for series previews and metadata presentation."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
