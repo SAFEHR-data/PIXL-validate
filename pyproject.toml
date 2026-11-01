@@ -60,7 +60,7 @@ urls.homepage = "https://github.com/SAFEHR-data/pixl-validate"
 [tool.coverage]
 report = {sort = "cover"}
 run = {branch = true, parallel = true, source = [
-    "pixl-validate",
+    "dicom",
 ]}
 paths.source = [
     "src",

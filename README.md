@@ -137,7 +137,7 @@ will be added when the review application is implemented.
 
 ### Using the Makefile
 
-The [Makefile](Makefile) provides shortcuts for development tasks. Install GNU
+The repository's `Makefile` provides shortcuts for development tasks. Install GNU
 Make and uv, then run the commands from the repository root. Python 3.14 or
 later is required by the project.
 
@@ -306,11 +306,15 @@ Compressed images may require additional pydicom decoding plugins.
 ### Running Tests
 
 Tests can be run across all compatible Python versions in isolated environments
-using [`tox`](https://tox.wiki/en/latest/) by running
+using [`tox`](https://tox.wiki/en/latest/) from the project environment:
 
 ```sh
-tox
+uv run --locked --group test tox
 ```
+
+This uses the project's tox installation even if another virtual environment
+is active. The default environment tests Python 3.14 and writes coverage for
+the implemented `dicom` package to `coverage.xml`.
 
 To run tests manually in a Python environment with `pytest` installed run
 
