@@ -135,11 +135,29 @@ There is no application entry point yet. The preprocessing and rendering
 functions can be used from Python; Streamlit launch and container instructions
 will be added when the review application is implemented.
 
-### Development Commands
+### Using the Makefile
 
-With GNU Make and uv installed, run these targets from the repository root.
-Commands use the locked project environment with development and test
-dependencies; no manual virtual environment activation is needed.
+The [Makefile](Makefile) provides shortcuts for development tasks. Install GNU
+Make and uv, then run the commands from the repository root. Python 3.14 or
+later is required by the project.
+
+Start a development session with:
+
+```sh
+make help
+make sync
+make test
+make typecheck
+```
+
+`make sync` creates or updates `.venv` using `uv.lock`, including development
+and test dependencies. Other targets run through
+`uv run --locked --group test`, so they also synchronize the environment as
+needed; running `make sync` first is optional. No manual virtual environment
+activation is needed. These commands require an up-to-date lockfile and do not
+update it automatically.
+
+Running `make` without a target displays help. Available targets are:
 
 | Command                 | Purpose                                      |
 | ----------------------- | -------------------------------------------- |
@@ -153,17 +171,51 @@ dependencies; no manual virtual environment activation is needed.
 | `make example-sample`   | Export sample images and metadata            |
 | `make example-series`   | Export a series preview                      |
 
-Select a hook with `HOOK` or pass options through `ARGS`:
+Pass options to the underlying command through `ARGS`. Quote the value when
+passing multiple arguments. For example, run one test module or select tests
+by name:
 
 ```sh
 make test ARGS="-q"
-make pre-commit HOOK=ty
-make example-sample ARGS="--sample CT_small.dcm"
-make example-series ARGS="--output outputs/custom-series"
+make test ARGS="tests/test_dicom_rendering.py -v"
+make test ARGS="-k grayscale"
 ```
 
-Examples use the defaults described below, including `outputs/` destinations
-and a sample download on first use. Pre-commit hooks may format files in place.
+Run all pre-commit hooks, or select one using its configured ID with `HOOK`:
+
+```sh
+make pre-commit
+make pre-commit HOOK=ty
+make pre-commit HOOK=ruff-check
+```
+
+Hooks run against all tracked files, and some format files in place. Review
+their changes and rerun the command if a hook reports that it modified files.
+This target runs the checks immediately; it does not install Git commit hooks.
+Initial hook setup may download tools and their dependencies.
+
+Run every example with `make examples`, or customize an individual example:
+
+```sh
+make examples
+make example-metadata ARGS="outputs/emri_small/emri_small.dcm"
+make example-sample ARGS="--sample CT_small.dcm"
+make example-series ARGS="--output outputs/custom-series"
+make example-series ARGS="outputs/emri_small/emri_small.dcm --input-order"
+make example-sample ARGS="--help"
+```
+
+Use `ARGS` on individual example targets: `make examples` runs all three in
+sequence, and Make would forward the same options to every script. The default
+sample and series exports go to `outputs/emri_small/` and `outputs/series/`.
+Metadata dictionaries are printed by the metadata and sample examples.
+Generated files can be overwritten, and `outputs/` is ignored by Git. The
+default MR sample is downloaded and cached on first use; see the examples below
+for details.
+
+If uv is not on your `PATH`, select its executable with
+`make test UV=/path/to/uv`. A failed command causes Make to exit with an error;
+the targets do not suppress test or hook failures.
 
 ### Example Scripts
 
