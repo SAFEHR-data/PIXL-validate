@@ -1,101 +1,12 @@
 # Copyright (c) 2026 SAFEHR Data
-"""A minimal Streamlit interface for reviewing local DICOM files."""
-
-import os
-import sqlite3
-from io import BytesIO
-from pathlib import Path
+"""Entry point for the PIXL Validate dashboard."""
 
 import streamlit as st
-from pydicom import dcmread
-from pydicom.errors import InvalidDicomError
 
-from dicom.extract_data import (
-    DicomPreviewError,
-    build_series_preview,
-    render_series_preview,
-)
-from pixl_validate.reviews import save_review
-
-
-def main() -> None:
-    """Select a file, show its endpoints and metadata, and record a decision."""
-    st.set_page_config(page_title="PIXL Validate", layout="wide")
-    st.title("PIXL Validate")
-
-    validator = st.text_input("Validator name").strip()
-    if not validator:
-        st.info("Enter your name to start reviewing.")
-        return
-
-    directory = Path(os.environ.get("DICOM_DIR", "outputs"))
-    database = Path(os.environ.get("REVIEW_DB", "outputs/reviews.sqlite3"))
-    files = sorted(
-        str(path.relative_to(directory))
-        for path in directory.rglob("*")
-        if path.is_file() and path.suffix.lower() == ".dcm"
-    )
-    if not files:
-        st.info(f"No DICOM files found in {directory}.")
-        return
-
-    filename = st.selectbox("DICOM file", files)
-    if filename is None:
-        return
-
-    try:
-        dicom_data = (directory / filename).read_bytes()
-        dataset = dcmread(BytesIO(dicom_data))
-        preview = build_series_preview([dataset], order_key=None)
-        display = render_series_preview(preview)
-    except (OSError, ValueError, InvalidDicomError, DicomPreviewError) as exc:
-        st.error(f"Could not display this DICOM file: {exc}")
-        return
-
-    if display.images:
-        captions = (
-            ("First image", "Last image")
-            if len(display.images) > 1
-            else ("Only image (first and last)",)
-        )
-        for column, caption, figure in zip(
-            st.columns(len(display.images)),
-            captions,
-            display.images,
-            strict=True,
-        ):
-            with column:
-                st.subheader(caption)
-                st.pyplot(figure, clear_figure=True, width="stretch")
-    else:
-        st.info("This file contains metadata only; there are no image frames.")
-
-    st.subheader("DICOM metadata")
-    st.dataframe(list(display.metadata[0].values()), hide_index=True, width="stretch")
-
-    st.caption("Accept if the file appears de-identified; otherwise reject.")
-    with st.form(f"review:{validator}:{filename}", enter_to_submit=False):
-        notes = st.text_area("Notes (optional)")
-        accept_column, reject_column = st.columns(2)
-        accepted = accept_column.form_submit_button("Accept", type="primary")
-        rejected = reject_column.form_submit_button("Reject")
-
-    if accepted or rejected:
-        try:
-            save_review(
-                database,
-                filename=filename,
-                dicom_data=dicom_data,
-                validator=validator,
-                accepted=accepted,
-                notes=notes,
-            )
-        except (sqlite3.Error, OSError) as exc:
-            st.error(f"Could not save your review: {exc}")
-        else:
-            decision = "accepted" if accepted else "rejected"
-            st.success(f"Review saved: {filename} — {decision}.")
-
-
-if __name__ == "__main__":
-    main()
+st.set_page_config(page_title="PIXL Validate", layout="wide")
+st.navigation(
+    [
+        st.Page("pages/reviewer.py", title="Reviewer", icon=":material/person:"),
+        st.Page("pages/review.py", title="Review", icon=":material/rate_review:"),
+    ],
+).run()

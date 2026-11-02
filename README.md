@@ -141,9 +141,13 @@ make app
 ```
 
 Open the local URL printed by Streamlit (normally `http://localhost:8501`).
-Enter the validator's name, select a file, inspect its endpoint images and
-metadata, then click **Accept** or **Reject**. Notes are optional. A single-frame
-file shows one image; metadata-only files show the metadata table.
+Enter the validator's name on the **Reviewer** page and click **Start reviewing**.
+On the separate **Review** page, select a file and inspect its images on the left
+and DICOM metadata on the right. The left half always has two panels: **First
+image** and **Last image**. A missing image shows an **Image not found** icon;
+single-frame files have one placeholder and metadata-only files have two.
+Click **Accept** or **Reject** to record a decision. Notes are optional. Use the
+sidebar to return to the **Reviewer** page when changing reviewers.
 
 The app recursively lists `.dcm` files under `outputs/` by default. To review
 your own directory and choose the SQLite database location:

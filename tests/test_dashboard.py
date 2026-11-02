@@ -49,11 +49,19 @@ def test_accept_and_reject(dashboard: AppTest, review_files: Path) -> None:
     database = review_files.parent / "reviews.sqlite3"
     assert not dashboard.selectbox
     assert not database.exists()
-    dashboard.text_input[0].input("  ").run()
+    dashboard.text_input[0].input("  ")
+    dashboard.button[0].click().run()
     assert not dashboard.selectbox
-    dashboard.text_input[0].input("  Ada  ").run()
+    dashboard.text_input[0].input("  Ada  ")
+    dashboard.button[0].click().run()
+    assert not dashboard.text_input
     assert len(dashboard.get("image")) == 2  # noqa: PLR2004
     assert len(dashboard.dataframe) == 1
+    left, right = dashboard.get("column")[:2]
+    assert len(left.get("image")) == 2  # noqa: PLR2004
+    assert not left.get("dataframe")
+    assert len(right.get("dataframe")) == 1
+    assert not right.get("image")
     assert "PatientName" in dashboard.dataframe[0].value["Keyword"].to_list()
     notes = "O'Brien's review\nNo identifying text found."
     dashboard.text_area[0].input(notes)
@@ -63,6 +71,7 @@ def test_accept_and_reject(dashboard: AppTest, review_files: Path) -> None:
 
     dashboard.selectbox[0].select("b-single.dcm").run()
     assert len(dashboard.get("image")) == 1
+    assert [item.value for item in dashboard.markdown].count("Image not found") == 1
     assert dashboard.text_area[0].value == ""
     dashboard.button[1].click().run()
     assert dashboard.success
@@ -95,7 +104,8 @@ def test_empty_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     """An empty directory shows guidance instead of an unusable review form."""
     monkeypatch.setenv("DICOM_DIR", str(tmp_path))
     app = AppTest.from_file(str(APP)).run()
-    app.text_input[0].input("Ada").run()
+    app.text_input[0].input("Ada")
+    app.button[0].click().run()
     assert not app.exception
     assert "No DICOM files" in app.info[0].value
     assert not app.button
@@ -104,7 +114,8 @@ def test_empty_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
 def test_invalid_file(dashboard: AppTest, review_files: Path) -> None:
     """An unreadable dataset cannot receive an accidental approval."""
     (review_files / "a-multiframe.dcm").write_bytes(b"not a DICOM file")
-    dashboard.text_input[0].input("Ada").run()
+    dashboard.text_input[0].input("Ada")
+    dashboard.button[0].click().run()
     assert dashboard.error
     assert not dashboard.button
     assert not (review_files.parent / "reviews.sqlite3").exists()
@@ -116,10 +127,14 @@ def test_metadata_only_file(dashboard: AppTest, review_files: Path) -> None:
     dataset = dcmread(path)
     del dataset.PixelData
     dataset.save_as(path, enforce_file_format=True)
-    dashboard.text_input[0].input("Ada").run()
+    dashboard.text_input[0].input("Ada")
+    dashboard.button[0].click().run()
     assert not dashboard.get("image")
     assert len(dashboard.dataframe) == 1
-    assert "metadata only" in dashboard.info[0].value
+    placeholders = [
+        item.value for item in dashboard.markdown if item.value == "Image not found"
+    ]
+    assert placeholders == ["Image not found", "Image not found"]
 
 
 def test_database_failure(
@@ -129,7 +144,8 @@ def test_database_failure(
 ) -> None:
     """Do not announce success when the database cannot be opened."""
     monkeypatch.setenv("REVIEW_DB", str(review_files))  # A directory is not a DB.
-    dashboard.text_input[0].input("Ada").run()
+    dashboard.text_input[0].input("Ada")
+    dashboard.button[0].click().run()
     dashboard.button[0].click().run()
     assert "Could not save" in dashboard.error[0].value
     assert not dashboard.success
@@ -147,3 +163,31 @@ def test_storage_requires_name(tmp_path: Path) -> None:
             accepted=True,
         )
     assert not database.exists()
+
+
+def test_review_requires_name(dashboard: AppTest) -> None:
+    """Opening the review page directly still requires reviewer details."""
+    dashboard.switch_page("pages/review.py").run()
+    assert dashboard.text_input
+    assert not dashboard.selectbox
+
+
+def test_change_reviewer(dashboard: AppTest, review_files: Path) -> None:
+    """Returning to reviewer details updates attribution for later decisions."""
+    dashboard.text_input[0].input("Ada")
+    dashboard.button[0].click().run()
+    dashboard.switch_page("pages/reviewer.py").run()
+    assert dashboard.text_input[0].value == "Ada"
+    assert not dashboard.selectbox
+    dashboard.text_input[0].input("Grace")
+    dashboard.button[0].click().run()
+    assert dashboard.caption[0].value == "Validator: Grace"
+    # AppTest retains an explicitly selected page across programmatic redirects.
+    dashboard.switch_page("pages/review.py").run()
+    dashboard.button[0].click().run()
+    with closing(
+        sqlite3.connect(review_files.parent / "reviews.sqlite3")
+    ) as connection:
+        assert connection.execute("SELECT validator FROM reviews").fetchall() == [
+            ("Grace",),
+        ]
