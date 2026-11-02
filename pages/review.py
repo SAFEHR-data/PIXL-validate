@@ -56,6 +56,14 @@ def main() -> None:
         st.error(f"Could not display this DICOM file: {exc}")
         return
 
+    for label, keyword in (
+        ("Series number", "SeriesNumber"),
+        ("Series description", "SeriesDescription"),
+    ):
+        value = dataset.get(keyword)
+        text = (str(value).strip() if value is not None else "") or "Not available"
+        st.subheader(f"{label}: {text}")
+
     images_column, metadata_column = st.columns(2)
     with images_column:
         for index, caption in enumerate(("First image", "Last image")):
