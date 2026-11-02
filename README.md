@@ -29,10 +29,11 @@ College London.
 
 ### Current Status
 
-DICOM preprocessing and Matplotlib previews are implemented. These provide
-endpoint images for a series and metadata for each source dataset. The
-Streamlit review application, durable decision recording, authentication, and
-container deployment are planned.
+DICOM preprocessing, Matplotlib previews, and a basic Streamlit review page
+are implemented. Reviewers enter their name, select a local DICOM file, inspect
+its first and last frames and metadata, and accept or reject it with optional
+notes. SQLite stores each decision and a copy of the reviewed file.
+Authentication and container deployment are planned.
 
 Metadata currently hides binary payloads and summarizes nested sequences by
 item count rather than expanding their contents. Image previews show decoded
@@ -49,10 +50,9 @@ windowing or lookup tables.
    A single-frame series has one preview image.
 4. Let the reviewer mark each series as **De-identified** or
    **Not de-identified** using a pair of buttons.
-5. Initially retain decisions in Streamlit session state. This supports the
-   active review session but does not provide a durable audit trail.
-6. Add durable recording through PostgreSQL or downloadable files. The storage
-   choice and record format remain open.
+5. The initial file-based app records decisions durably in SQLite. Each
+   submission appends a review rather than overwriting earlier decisions.
+6. Consider PostgreSQL or downloadable results as the workflow develops.
 
 Desirable information for eventual review records includes the study UID,
 manufacturers, series descriptions, and series numbers.
@@ -75,7 +75,8 @@ Centre for Advanced Research Computing, University College London
 - pydicom for DICOM datasets and pixel decoding
 - NumPy for pixel arrays
 - Matplotlib for image previews
-- Streamlit for the planned review interface
+- Streamlit for the review interface
+- SQLite for local review records
 
 ## Planned Architecture
 
@@ -84,8 +85,9 @@ The UI should call plain Python functions and work with framework-independent
 data types. Rendering, persistence, ingestion, and authentication should have
 separate responsibilities.
 
-Decision recording should sit behind a small interface so PostgreSQL storage
-or file export can be introduced without rewriting the review page.
+Decision recording uses a small, framework-independent SQLite function so
+PostgreSQL storage or file export can be introduced without rewriting the
+review page.
 Authentication will protect the review application and its data, with future
 support for SAML. The identity provider and integration approach are undecided.
 
@@ -131,9 +133,43 @@ uv pip install -e .
 
 ### Running Locally
 
-There is no application entry point yet. The preprocessing and rendering
-functions can be used from Python; Streamlit launch and container instructions
-will be added when the review application is implemented.
+Populate the file list with pydicom samples and launch the dashboard:
+
+```sh
+make download-samples
+make app
+```
+
+Open the local URL printed by Streamlit (normally `http://localhost:8501`).
+Enter the validator's name, select a file, inspect its endpoint images and
+metadata, then click **Accept** or **Reject**. Notes are optional. A single-frame
+file shows one image; metadata-only files show the metadata table.
+
+The app recursively lists `.dcm` files under `outputs/` by default. To review
+your own directory and choose the SQLite database location:
+
+```sh
+DICOM_DIR=/path/to/dicoms REVIEW_DB=outputs/reviews.sqlite3 make app
+```
+
+The equivalent direct launch command is:
+
+```sh
+uv run --locked streamlit run app.py
+```
+
+`REVIEW_DB` defaults to `outputs/reviews.sqlite3`. The database and `reviews`
+table are created on the first decision. Each record contains the filename
+relative to `DICOM_DIR`, the original DICOM file bytes, validator name,
+acceptance flag (`1` or `0`), notes, and a UTC timestamp. Re-reviewing a file
+adds a new record, including another copy of its bytes; ordinary page reruns
+do not save decisions. The UI confirms a review only after the database write
+succeeds.
+
+This initial page reviews individual files, including multi-frame files;
+grouping multiple files into studies and series remains future work. The name
+field identifies a review but is not authentication. Rendering and metadata
+limitations are described under Current Status above.
 
 ### Using the Makefile
 
@@ -163,6 +199,8 @@ Running `make` without a target displays help. Available targets are:
 | ----------------------- | -------------------------------------------- |
 | `make` or `make help`   | List available targets                       |
 | `make sync`             | Install development and test dependencies    |
+| `make app`              | Start the Streamlit review dashboard         |
+| `make download-samples` | Fetch five DICOM samples for the dashboard   |
 | `make test`             | Run the test suite                           |
 | `make typecheck`        | Run ty                                       |
 | `make pre-commit`       | Run every pre-commit hook against all files  |
@@ -218,6 +256,35 @@ If uv is not on your `PATH`, select its executable with
 the targets do not suppress test or hook failures.
 
 ### Example Scripts
+
+To populate the dashboard with several files:
+
+```sh
+make download-samples
+# Or run the script directly:
+uv run --locked python -m examples.download_samples
+```
+
+The script obtains these pydicom samples and verifies that their endpoint
+images decode before copying them into `outputs/<sample-name>/`:
+
+- `CT_small.dcm`: a CT image.
+- `MR_small.dcm`: a single-frame MR image.
+- `emri_small.dcm`: ten MR frames in one file.
+- `MR-SIEMENS-DICOM-WithOverlays.dcm`: an MR dataset with overlay metadata.
+- `SC_rgb.dcm`: a colour secondary-capture image.
+
+Bundled files and cached downloads are reused; missing samples are downloaded
+to pydicom's cache. Re-running overwrites the matching DICOM files and retains
+unrelated files. This command copies DICOM files only; the dashboard renders
+previews when a file is selected. Refresh the app after downloading to update
+the dropdown. Overlays remain metadata and are not drawn on the previews.
+
+Choose a subset or a different destination with:
+
+```sh
+make download-samples ARGS="--samples CT_small.dcm MR_small.dcm --output outputs/demo"
+```
 
 After installing the project in editable mode, run these commands from the
 repository root with that Python environment active. Each script supports
@@ -362,10 +429,11 @@ mkdocs serve
 
 - [ ] Assess existing tools and confirm the review and sampling workflow.
 - [x] Implement DICOM metadata extraction and series endpoint previews.
-- [ ] Build the Streamlit review page using the existing preprocessing.
+- [x] Build a basic Streamlit file review page using the existing preprocessing.
+- [ ] Extend the page to group files by study and series.
 - [ ] Containerise the app with a non-root runtime and external configuration.
-- [ ] Add durable decision recording and an audit trail; choose PostgreSQL or
-      file export and define the record format.
+- [x] Store review decisions and original files in a local SQLite database.
+- [ ] Evaluate PostgreSQL and file export for the wider review workflow.
 - [ ] Add authentication, including SAML support; choose an identity provider
       and integration approach.
 - [ ] Explore optional FTPS ingestion directly from PIXL.

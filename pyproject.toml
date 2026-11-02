@@ -41,6 +41,7 @@ dependencies = [
     "matplotlib>=3.11.2",
     "numpy>=2.5.4",
     "pydicom>=3.0.2",
+    "streamlit>=1.66.1",
 ]
 description = "Application to allow easy validation of DICOM studies and persist the output"
 dynamic = [
@@ -61,6 +62,7 @@ urls.homepage = "https://github.com/SAFEHR-data/pixl-validate"
 report = {sort = "cover"}
 run = {branch = true, parallel = true, source = [
     "dicom",
+    "pixl_validate",
 ]}
 paths.source = [
     "src",
