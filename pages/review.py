@@ -5,6 +5,7 @@ import os
 import sqlite3
 from io import BytesIO
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import streamlit as st
 from pydicom import dcmread
@@ -15,7 +16,12 @@ from dicom.extract_data import (
     build_series_preview,
     render_series_preview,
 )
-from pixl_validate.reviews import save_review
+from pixl_validate.reviews import reviewed_files, save_review
+
+if TYPE_CHECKING:
+    from pydicom import Dataset
+
+    from dicom.extract_data import DicomSeriesDisplay
 
 IMAGE_PANEL_HEIGHT = 400
 # Streamlit's default small vertical gap is 1rem (16px).
@@ -25,22 +31,37 @@ METADATA_PANEL_HEIGHT = 2 * IMAGE_PANEL_HEIGHT + 16
 def main() -> None:
     """Select a file, show its endpoints and metadata, and record a decision."""
     validator = st.session_state.get("validator", "")
-    if not validator:
+    if (
+        not validator
+        or not st.session_state.get("use_case")
+        or not st.session_state.get("directory")
+    ):
         st.switch_page("pages/reviewer.py")
         return
 
     st.title("Review DICOM files")
     st.caption(f"Validator: {validator}")
 
-    directory = Path(os.environ.get("DICOM_DIR", "outputs"))
+    use_case = st.session_state["use_case"]
+    directory = Path(st.session_state["directory"])
+    st.caption(f"Use case: {use_case} · Folder: {directory}")
+    if message := st.session_state.pop("review_message", None):
+        st.success(message)
     database = Path(os.environ.get("REVIEW_DB", "outputs/reviews.sqlite3"))
+    try:
+        reviewed = reviewed_files(database, use_case)
+    except (sqlite3.Error, OSError) as exc:
+        st.error(f"Could not load reviews: {exc}")
+        return
     files = sorted(
         str(path.relative_to(directory))
         for path in directory.rglob("*")
-        if path.is_file() and path.suffix.lower() == ".dcm"
+        if path.is_file()
+        and path.suffix.lower() == ".dcm"
+        and str(path.resolve()) not in reviewed
     )
     if not files:
-        st.info(f"No DICOM files found in {directory}.")
+        st.info(f"No unreviewed DICOM files in {directory} for this use case.")
         return
 
     filename = st.selectbox("DICOM file", files)
@@ -56,6 +77,41 @@ def main() -> None:
         st.error(f"Could not display this DICOM file: {exc}")
         return
 
+    show_preview(dataset, display)
+
+    st.caption("Accept if the file appears de-identified; otherwise reject.")
+    with st.form(
+        f"review:{validator}:{use_case}:{directory}:{filename}", enter_to_submit=False
+    ):
+        notes = st.text_area("Notes (optional)")
+        accept_column, reject_column = st.columns(2)
+        accepted = accept_column.form_submit_button("Accept", type="primary")
+        rejected = reject_column.form_submit_button("Reject")
+
+    if accepted or rejected:
+        try:
+            save_review(
+                database,
+                filename=filename,
+                dicom_data=dicom_data,
+                validator=validator,
+                accepted=accepted,
+                notes=notes,
+                use_case=use_case,
+                source_path=str((directory / filename).resolve()),
+            )
+        except (sqlite3.Error, OSError) as exc:
+            st.error(f"Could not save your review: {exc}")
+        else:
+            decision = "accepted" if accepted else "rejected"
+            st.session_state["review_message"] = (
+                f"Review saved: {filename} — {decision}."
+            )
+            st.rerun()
+
+
+def show_preview(dataset: Dataset, display: DicomSeriesDisplay) -> None:
+    """Show series details, fixed image panels, and metadata."""
     for label, keyword in (
         ("Series number", "SeriesNumber"),
         ("Series description", "SeriesDescription"),
@@ -87,29 +143,6 @@ def main() -> None:
             width="stretch",
             height="stretch",
         )
-
-    st.caption("Accept if the file appears de-identified; otherwise reject.")
-    with st.form(f"review:{validator}:{filename}", enter_to_submit=False):
-        notes = st.text_area("Notes (optional)")
-        accept_column, reject_column = st.columns(2)
-        accepted = accept_column.form_submit_button("Accept", type="primary")
-        rejected = reject_column.form_submit_button("Reject")
-
-    if accepted or rejected:
-        try:
-            save_review(
-                database,
-                filename=filename,
-                dicom_data=dicom_data,
-                validator=validator,
-                accepted=accepted,
-                notes=notes,
-            )
-        except (sqlite3.Error, OSError) as exc:
-            st.error(f"Could not save your review: {exc}")
-        else:
-            decision = "accepted" if accepted else "rejected"
-            st.success(f"Review saved: {filename} — {decision}.")
 
 
 if __name__ == "__main__":
