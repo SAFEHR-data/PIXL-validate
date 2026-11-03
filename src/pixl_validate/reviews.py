@@ -3,10 +3,7 @@
 
 import sqlite3
 from contextlib import closing
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from pathlib import Path
 
 
 def save_review(  # noqa: PLR0913 - Keep the stored fields explicit at the call site.

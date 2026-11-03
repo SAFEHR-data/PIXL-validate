@@ -2,12 +2,10 @@
 """Exercise mounted source configuration on the Setup page."""
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+
+import pytest
 
 from tests.test_support import authenticated_app
-
-if TYPE_CHECKING:
-    import pytest
 
 APP = Path(__file__).resolve().parents[1] / "app.py"
 

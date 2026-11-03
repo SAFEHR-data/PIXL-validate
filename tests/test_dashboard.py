@@ -2,20 +2,17 @@
 """Exercise file review and durable decisions through the Streamlit UI."""
 
 import sqlite3
+from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import pytest
 from pydicom import data, dcmread
+from streamlit.testing.v1 import AppTest
 
-from pixl_validate.reviews import save_review
+from pixl_validate.folders import folder_use_case
+from pixl_validate.reviews import reviewed_files, save_review
 from tests.test_support import authenticated_app, start_review
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator
-
-    from streamlit.testing.v1 import AppTest
 
 APP = Path(__file__).resolve().parents[1] / "app.py"
 
@@ -231,8 +228,6 @@ def test_folder_and_use_case_queues(review_files: Path) -> None:
 
 def test_legacy_database_migration(tmp_path: Path) -> None:
     """Preserve existing decisions while adding queue context to new records."""
-    from pixl_validate.reviews import reviewed_files  # noqa: PLC0415
-
     database = tmp_path / "reviews.sqlite3"
     with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute(
@@ -262,8 +257,6 @@ def test_legacy_database_migration(tmp_path: Path) -> None:
 
 def test_folder_settings_persist_before_decisions(review_files: Path) -> None:
     """A saved folder use case is prefilled and can be explicitly edited."""
-    from pixl_validate.folders import folder_use_case  # noqa: PLC0415
-
     app = authenticated_app(15)
     app.text_input[0].input("Research")
     app.button[0].click().run()
@@ -283,8 +276,6 @@ def test_folder_settings_persist_before_decisions(review_files: Path) -> None:
 
 def test_folder_use_case_from_existing_reviews(review_files: Path) -> None:
     """Recover an unambiguous previous use case without choosing among conflicts."""
-    from pixl_validate.folders import folder_use_case  # noqa: PLC0415
-
     database = review_files.parent / "reviews.sqlite3"
     for use_case in ("Research", "Validation"):
         save_review(
