@@ -1,7 +1,7 @@
 # Copyright (c) 2026 SAFEHR Data
 """Behavioral tests for series previews and metadata presentation."""
 
-from typing import TYPE_CHECKING
+from collections.abc import Callable
 from unittest.mock import patch
 
 import numpy as np
@@ -15,9 +15,6 @@ from dicom.extract_data import (
     build_series_preview,
     metadata_rows,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 
 def make_image(instance: int, values: tuple[int, ...] = (7,)) -> Dataset:

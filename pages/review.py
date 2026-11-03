@@ -5,23 +5,18 @@ import os
 import sqlite3
 from io import BytesIO
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import streamlit as st
-from pydicom import dcmread
+from pydicom import Dataset, dcmread
 from pydicom.errors import InvalidDicomError
 
 from dicom.extract_data import (
     DicomPreviewError,
+    DicomSeriesDisplay,
     build_series_preview,
     render_series_preview,
 )
 from pixl_validate.reviews import reviewed_files, save_review
-
-if TYPE_CHECKING:
-    from pydicom import Dataset
-
-    from dicom.extract_data import DicomSeriesDisplay
 
 IMAGE_PANEL_HEIGHT = 400
 # Streamlit's default small vertical gap is 1rem (16px).
