@@ -59,7 +59,7 @@ requires-python = ">=3.14"
 urls.homepage = "https://github.com/SAFEHR-data/pixl-validate"
 
 [tool.coverage]
-report = {sort = "cover"}
+report = {fail_under = 100, sort = "cover"}
 run = {branch = true, parallel = true, source = [
     "dicom",
     "pixl_validate",

@@ -1,8 +1,11 @@
 # Copyright (c) 2026 SAFEHR Data
 """Inspect recorded decisions and statistics across review sessions."""
 
+import csv
 import os
 import sqlite3
+from contextlib import closing
+from io import StringIO
 from pathlib import Path
 
 import streamlit as st
@@ -22,6 +25,10 @@ def main() -> None:
     )
     st.button("Refresh")
     database = Path(os.environ.get("REVIEW_DB", "outputs/reviews.sqlite3"))
+    show_downloads(database)
+    st.divider()
+    if st.button("Delete review database", type="secondary"):
+        confirm_database_deletion(database)
     try:
         records = review_history(database)
     except (sqlite3.Error, OSError) as exc:
@@ -79,6 +86,74 @@ def main() -> None:
     st.dataframe(breakdown, hide_index=True, width="stretch")
     st.subheader("Review history")
     st.dataframe(records, hide_index=True, width="stretch")
+
+
+def show_downloads(database: Path) -> None:
+    """Offer full database and CSV downloads when a database exists."""
+    if not database.exists():
+        return
+    try:
+        records = review_history(database)
+        database_bytes = database_snapshot(database)
+    except (sqlite3.Error, OSError) as exc:
+        st.error(f"Could not prepare downloads: {exc}")
+        return
+    csv_bytes = reviews_csv(records)
+    database_column, csv_column = st.columns(2)
+    database_column.download_button(
+        "Download database (.db)",
+        data=database_bytes,
+        file_name="pixl-reviews.db",
+        mime="application/vnd.sqlite3",
+        width="stretch",
+    )
+    csv_column.download_button(
+        "Download review data (.csv)",
+        data=csv_bytes,
+        file_name="pixl-reviews.csv",
+        mime="text/csv",
+        width="stretch",
+    )
+
+
+def reviews_csv(records: list[dict[str, str]]) -> bytes:
+    """Encode review metadata as CSV without binary DICOM payloads."""
+    output = StringIO(newline="")
+    if records:
+        writer = csv.DictWriter(output, fieldnames=list(records[0]))
+        writer.writeheader()
+        writer.writerows(records)
+    return output.getvalue().encode("utf-8")
+
+
+def database_snapshot(database: Path) -> bytes:
+    """Serialize a consistent SQLite snapshot, including WAL-backed changes."""
+    with (
+        closing(sqlite3.connect(database)) as source,
+        closing(sqlite3.connect(":memory:")) as snapshot,
+    ):
+        source.backup(snapshot)
+        return snapshot.serialize()
+
+
+@st.dialog("Delete review database?")
+def confirm_database_deletion(database: Path) -> None:
+    """Require explicit confirmation before removing review data permanently."""
+    st.warning(
+        "This permanently deletes all review decisions, notes, folder use cases, "
+        "and the DICOM copies stored in the database."
+    )
+    st.code(str(database), language=None)
+    confirmed = st.checkbox("I understand this cannot be undone.")
+    if st.button("Permanently delete database", type="primary", disabled=not confirmed):
+        try:
+            for suffix in ("", "-wal", "-shm", "-journal"):
+                Path(f"{database}{suffix}").unlink(missing_ok=True)
+        except OSError as exc:
+            st.error(f"Could not delete the review database: {exc}")
+        else:
+            st.success("Review database deleted.")
+            st.rerun()
 
 
 if __name__ == "__main__":

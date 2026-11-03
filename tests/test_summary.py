@@ -99,6 +99,6 @@ def test_summary_database_error(
     """Report an unreadable database without displaying misleading zero counts."""
     monkeypatch.setenv("REVIEW_DB", str(tmp_path))
     app = open_summary()
-    assert "Could not load review history" in app.error[0].value
+    assert "Could not prepare downloads" in app.error[0].value
     assert not app.metric
     assert not app.exception
