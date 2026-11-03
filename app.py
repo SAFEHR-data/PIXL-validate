@@ -8,5 +8,6 @@ st.navigation(
     [
         st.Page("pages/reviewer.py", title="Reviewer", icon=":material/person:"),
         st.Page("pages/review.py", title="Review", icon=":material/rate_review:"),
+        st.Page("pages/summary.py", title="Summary", icon=":material/assessment:"),
     ],
 ).run()

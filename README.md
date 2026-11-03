@@ -157,6 +157,14 @@ or folders. The review queue excludes files already accepted or rejected by
 any reviewer for the same use case. Each saved decision advances to the next
 file; an empty queue shows a completion message. Use case names are case-sensitive.
 
+Open **Summary** in the sidebar to see total reviews, accepted and rejected
+counts, acceptance rate, a breakdown by use case, and the recorded decisions
+with reviewer names, notes, file paths, and timestamps. Filter by use case,
+folder, reviewer, or decision; all counts and tables follow those filters.
+Counts represent saved decisions, including repeat reviews, rather than unique
+files or remaining work. Use **Refresh** to pick up new decisions. The summary
+does not require entering reviewer details and does not load stored DICOM bytes.
+
 The app recursively lists `.dcm` files under `outputs/` by default. To review
 your own directory and choose the SQLite database location:
 

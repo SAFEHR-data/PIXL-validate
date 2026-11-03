@@ -74,3 +74,33 @@ def reviewed_files(database: Path, use_case: str) -> set[str]:
                 (use_case,),
             )
         }
+
+
+def review_history(database: Path) -> list[dict[str, str]]:
+    """Read decision metadata without loading stored DICOM bytes or changing the DB."""
+    if not database.exists():
+        return []
+    with closing(sqlite3.connect(database)) as connection:
+        connection.row_factory = sqlite3.Row
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(reviews)")}
+        if not columns:
+            return []
+        fields = [
+            "rowid AS 'Review ID'",
+            "filename AS File",
+            "validator AS Reviewer",
+            "CASE accepted WHEN 1 THEN 'Accepted' ELSE 'Rejected' END AS Decision",
+            "notes AS Notes",
+        ]
+        for column, label in (
+            ("use_case", "Use case"),
+            ("source_path", "Source path"),
+            ("reviewed_at", "Reviewed at (UTC)"),
+        ):
+            expression = column if column in columns else "''"
+            fields.append(f'{expression} AS "{label}"')
+        query = "SELECT " + ", ".join(fields) + " FROM reviews ORDER BY rowid DESC"  # noqa: S608 - Fixed column names only.
+        return [
+            {key: str(row[key]) for key in row.keys()}  # noqa: SIM118 - sqlite3.Row iterates over values.
+            for row in connection.execute(query)
+        ]
