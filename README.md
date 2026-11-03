@@ -141,12 +141,23 @@ make app
 ```
 
 Open the local URL printed by Streamlit (normally `http://localhost:8501`).
-Select a **DICOM folder** first on the **Reviewer** page. Its saved use case
-appears automatically; select **Edit use case** to change it. If none is defined,
-enter one. Enter the validator's name and click **Start reviewing** to save the
-folder's use case and open the review queue. Folder choices come from the
-app server's `DICOM_DIR` (default `outputs/`), including folders containing
-DICOM files. Selecting a folder includes its subfolders.
+Choose a source on the **Reviewer** page:
+
+- **Upload a folder** opens your system's folder-selection dialog. Select a local
+  folder to upload its `.dcm` files, including subfolders.
+- **Included examples** lets you select a sample folder populated by
+  `make download-samples`, such as `example-mri` or `example-mixed`.
+
+The selected folder's saved use case appears automatically; select **Edit use
+case** to change it. If none is defined, enter one. Enter the validator's name
+and click **Start reviewing** to save the folder's use case and open the queue.
+
+Uploaded files are stored under `outputs/uploads/` (override with `UPLOAD_DIR`).
+Relative paths are preserved. Re-uploading identical file paths and contents
+resumes the same batch, including its saved use case and review progress. Adding,
+removing, renaming, or changing files creates a new batch. Uploads are kept
+separate from the example selector. Files are limited to 200 MB each by default;
+Streamlit's `server.maxUploadSize` setting controls this limit.
 On the separate **Review** page, select a file and inspect its images on the left
 and DICOM metadata on the right. The left half always has two panels: **First
 image** and **Last image**. A missing image shows an **Image not found** icon;
@@ -165,8 +176,9 @@ Counts represent saved decisions, including repeat reviews, rather than unique
 files or remaining work. Use **Refresh** to pick up new decisions. The summary
 does not require entering reviewer details and does not load stored DICOM bytes.
 
-The app recursively lists `.dcm` files under `outputs/` by default. To review
-your own directory and choose the SQLite database location:
+The example selector lists folders containing `.dcm` files under `outputs/` by
+default, excluding uploaded batches. To provide a different server-side sample
+directory and choose the SQLite database location:
 
 ```sh
 DICOM_DIR=/path/to/dicoms REVIEW_DB=outputs/reviews.sqlite3 make app

@@ -7,31 +7,11 @@ from pathlib import Path
 
 import streamlit as st
 
+from pixl_validate.data_source import select_source
 from pixl_validate.folders import folder_use_case, save_folder_use_case
 
 st.title("PIXL Validate")
-root = Path(os.environ.get("DICOM_DIR", "outputs")).resolve()
-folders = [
-    root,
-    *sorted(
-        {
-            path.parent
-            for path in root.rglob("*")
-            if path.is_file() and path.suffix.lower() == ".dcm"
-        }
-        - {root}
-    ),
-]
-selected = Path(st.session_state.get("directory", root))
-directory = st.selectbox(
-    "DICOM folder",
-    folders,
-    index=folders.index(selected) if selected in folders else 0,
-    format_func=lambda path: (
-        str(path.relative_to(root)) if path != root else f"All files ({root})"
-    ),
-    help="Folders on the app server, under DICOM_DIR. Includes subfolders.",
-)
+directory = select_source()
 if directory is None:
     st.stop()
 database = Path(os.environ.get("REVIEW_DB", "outputs/reviews.sqlite3"))
