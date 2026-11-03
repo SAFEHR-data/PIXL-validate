@@ -135,6 +135,88 @@ There is no application entry point yet. The preprocessing and rendering
 functions can be used from Python; Streamlit launch and container instructions
 will be added when the review application is implemented.
 
+### Using the Makefile
+
+The repository's `Makefile` provides shortcuts for development tasks. Install GNU
+Make and uv, then run the commands from the repository root. Python 3.14 or
+later is required by the project.
+
+Start a development session with:
+
+```sh
+make help
+make sync
+make test
+make typecheck
+```
+
+`make sync` creates or updates `.venv` using `uv.lock`, including development
+and test dependencies. Other targets run through
+`uv run --locked --group test`, so they also synchronize the environment as
+needed; running `make sync` first is optional. No manual virtual environment
+activation is needed. These commands require an up-to-date lockfile and do not
+update it automatically.
+
+Running `make` without a target displays help. Available targets are:
+
+| Command                 | Purpose                                      |
+| ----------------------- | -------------------------------------------- |
+| `make` or `make help`   | List available targets                       |
+| `make sync`             | Install development and test dependencies    |
+| `make test`             | Run the test suite                           |
+| `make typecheck`        | Run ty                                       |
+| `make pre-commit`       | Run every pre-commit hook against all files  |
+| `make examples`         | Run all three examples in sequence           |
+| `make example-metadata` | Print the default sample metadata dictionary |
+| `make example-sample`   | Export sample images and metadata            |
+| `make example-series`   | Export a series preview                      |
+
+Pass options to the underlying command through `ARGS`. Quote the value when
+passing multiple arguments. For example, run one test module or select tests
+by name:
+
+```sh
+make test ARGS="-q"
+make test ARGS="tests/test_dicom_rendering.py -v"
+make test ARGS="-k grayscale"
+```
+
+Run all pre-commit hooks, or select one using its configured ID with `HOOK`:
+
+```sh
+make pre-commit
+make pre-commit HOOK=ty
+make pre-commit HOOK=ruff-check
+```
+
+Hooks run against all tracked files, and some format files in place. Review
+their changes and rerun the command if a hook reports that it modified files.
+This target runs the checks immediately; it does not install Git commit hooks.
+Initial hook setup may download tools and their dependencies.
+
+Run every example with `make examples`, or customize an individual example:
+
+```sh
+make examples
+make example-metadata ARGS="outputs/emri_small/emri_small.dcm"
+make example-sample ARGS="--sample CT_small.dcm"
+make example-series ARGS="--output outputs/custom-series"
+make example-series ARGS="outputs/emri_small/emri_small.dcm --input-order"
+make example-sample ARGS="--help"
+```
+
+Use `ARGS` on individual example targets: `make examples` runs all three in
+sequence, and Make would forward the same options to every script. The default
+sample and series exports go to `outputs/emri_small/` and `outputs/series/`.
+Metadata dictionaries are printed by the metadata and sample examples.
+Generated files can be overwritten, and `outputs/` is ignored by Git. The
+default MR sample is downloaded and cached on first use; see the examples below
+for details.
+
+If uv is not on your `PATH`, select its executable with
+`make test UV=/path/to/uv`. A failed command causes Make to exit with an error;
+the targets do not suppress test or hook failures.
+
 ### Example Scripts
 
 After installing the project in editable mode, run these commands from the
@@ -224,11 +306,15 @@ Compressed images may require additional pydicom decoding plugins.
 ### Running Tests
 
 Tests can be run across all compatible Python versions in isolated environments
-using [`tox`](https://tox.wiki/en/latest/) by running
+using [`tox`](https://tox.wiki/en/latest/) from the project environment:
 
 ```sh
-tox
+uv run --locked --group test tox
 ```
+
+This uses the project's tox installation even if another virtual environment
+is active. The default environment tests Python 3.14 and writes coverage for
+the implemented `dicom` package to `coverage.xml`.
 
 To run tests manually in a Python environment with `pytest` installed run
 
@@ -237,6 +323,22 @@ pytest tests
 ```
 
 again from the root of the repository.
+
+### Type Checking
+
+Run ty against the source code, tests, and examples using the project's locked
+dependencies, including the test dependency group:
+
+```sh
+uv run --locked --group test ty check
+```
+
+The [official ty hook](https://github.com/astral-sh/ty-pre-commit) also runs
+through pre-commit locally and in the existing linting CI workflow:
+
+```sh
+uv run --locked --group test pre-commit run ty --all-files
+```
 
 ### Building Documentation
 

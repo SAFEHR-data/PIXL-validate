@@ -20,12 +20,12 @@ def main() -> None:
     args = parser.parse_args()
 
     path = args.file or data.get_testdata_file("emri_small.dcm", download=True)
-    if path is None:
+    if not isinstance(path, (str, Path)):
         parser.error(
             "The pydicom sample emri_small.dcm is unavailable. "
             "Check network access on first use."
         )
-    dataset = dcmread(path)  # pyright: ignore[reportArgumentType]
+    dataset = dcmread(path)
     metadata = {row["Tag"]: row for row in metadata_rows(dataset)}
     json.dump(metadata, sys.stdout, indent=2, ensure_ascii=False)
     sys.stdout.write("\n")

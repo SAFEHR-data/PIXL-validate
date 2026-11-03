@@ -8,11 +8,11 @@ requires = [
 [dependency-groups]
 dev = [
     "build",
-    "mypy",
     "pre-commit",
     "ruff",
     "tox",
     "twine",
+    "ty>=0.0.95",
 ]
 docs = [
     "mkdocs-include-markdown-plugin",
@@ -60,15 +60,12 @@ urls.homepage = "https://github.com/SAFEHR-data/pixl-validate"
 [tool.coverage]
 report = {sort = "cover"}
 run = {branch = true, parallel = true, source = [
-    "pixl-validate",
+    "dicom",
 ]}
 paths.source = [
     "src",
     ".tox*/*/lib/python*/site-packages",
 ]
-
-[tool.mypy]
-explicit_package_bases = true
 
 [tool.pytest.ini_options]
 addopts = [
