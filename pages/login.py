@@ -8,7 +8,7 @@ USERS = {"dummy_user1", "dummy_user2"}
 if st.session_state.get("authenticated"):
     st.switch_page("pages/setup.py")
 else:
-    st.title("PIXL Validate login")
+    st.title("PIXL Validate Login")
     with st.form("login"):
         username = st.text_input("Username").strip()
         st.text_input("Password", type="password")
