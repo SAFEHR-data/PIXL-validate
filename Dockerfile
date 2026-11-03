@@ -11,7 +11,11 @@ COPY pyproject.toml uv.lock README.md LICENSE.md ./
 COPY src ./src
 COPY app.py ./
 COPY pages ./pages
+COPY examples ./examples
 RUN uv sync --locked --no-dev
+
+# Populate the "Included examples" source.
+RUN uv run --no-sync python -m examples.download_samples
 
 RUN useradd --create-home --uid 1000 pixl \
     && mkdir -p /var/lib/pixl /app/outputs \

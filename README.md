@@ -181,7 +181,9 @@ through `DICOM_MOUNTS`.
 docker compose up --build
 ```
 
-Open `http://localhost:8501`, log in, then upload with any FTPS client using
+The image includes the five pydicom samples, so **Included examples** works
+immediately (the build downloads any that pydicom does not bundle). Open
+`http://localhost:8501`, log in, then upload with any FTPS client using
 implicit TLS: host `localhost`, port `20021`, user `pixl_user`, password
 `longpassword`, passive mode, passive ports `21100-21110`. Accept the
 self-signed certificate (regenerated on each container start). The uploaded
