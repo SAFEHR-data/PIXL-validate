@@ -105,11 +105,8 @@ def test_empty_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     """An empty directory shows guidance instead of an unusable review form."""
     monkeypatch.setenv("DICOM_DIR", str(tmp_path))
     app = AppTest.from_file(str(APP)).run()
-    app.text_input[1].input("Research")
-    app.text_input[0].input("Ada")
-    app.button[0].click().run()
     assert not app.exception
-    assert "No unreviewed DICOM files" in app.info[0].value
+    assert "No example DICOM files" in app.info[0].value
     assert not app.button
 
 
