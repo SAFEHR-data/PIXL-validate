@@ -12,6 +12,9 @@ from pixl_validate.reviews import review_history
 
 def main() -> None:
     """Filter review history and calculate statistics for the displayed decisions."""
+    if not st.session_state.get("authenticated"):
+        st.switch_page("pages/login.py")
+        return
     st.title("Review summary")
     st.caption(
         "Statistics count saved decisions, including repeat reviews. "

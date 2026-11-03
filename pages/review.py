@@ -32,11 +32,12 @@ def main() -> None:
     """Select a file, show its endpoints and metadata, and record a decision."""
     validator = st.session_state.get("validator", "")
     if (
-        not validator
+        not st.session_state.get("authenticated")
+        or not validator
         or not st.session_state.get("use_case")
         or not st.session_state.get("directory")
     ):
-        st.switch_page("pages/reviewer.py")
+        st.switch_page("pages/setup.py")
         return
 
     st.title("Review DICOM files")
