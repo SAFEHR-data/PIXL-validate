@@ -1,0 +1,106 @@
+# Copyright (c) 2026 SAFEHR Data
+"""Verify summary counts, filtering, and compatibility with existing databases."""
+
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from streamlit.testing.v1 import AppTest
+
+from pixl_validate.reviews import review_history, save_review
+
+if TYPE_CHECKING:
+    import pytest
+
+APP = Path(__file__).resolve().parents[1] / "app.py"
+
+
+def open_summary() -> AppTest:
+    """Navigate to the summary without entering reviewer details."""
+    app = AppTest.from_file(str(APP)).run()
+    return app.switch_page("pages/summary.py").run()
+
+
+def test_summary_filters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Count decisions rather than unique files, and filter every displayed table."""
+    database = tmp_path / "reviews.sqlite3"
+    monkeypatch.setenv("REVIEW_DB", str(database))
+    for use_case, reviewer, accepted, path in (
+        ("Research", "Ada", True, "/dicoms/a/scan.dcm"),
+        ("Research", "Ada", False, "/dicoms/a/scan.dcm"),
+        ("Validation", "Grace", True, "/dicoms/b/scan.dcm"),
+    ):
+        save_review(
+            database,
+            filename="scan.dcm",
+            dicom_data=b"not loaded by summary",
+            validator=reviewer,
+            accepted=accepted,
+            notes="Checked",
+            use_case=use_case,
+            source_path=path,
+        )
+    app = open_summary()
+    assert [metric.value for metric in app.metric] == ["3", "2", "1", "66.7%"]
+    assert len(app.dataframe[1].value) == 3  # noqa: PLR2004
+    assert "dicom_data" not in app.dataframe[1].value.columns
+    assert app.dataframe[1].value["Notes"].to_list() == ["Checked"] * 3
+    app.multiselect[0].select("Research").run()
+    assert [metric.value for metric in app.metric] == ["2", "1", "1", "50.0%"]
+    assert app.dataframe[0].value["Use case"].to_list() == ["Research"]
+    app.multiselect[3].select("Rejected").run()
+    assert [metric.value for metric in app.metric] == ["1", "0", "1", "0.0%"]
+    app.multiselect[1].select("/dicoms/b").run()
+    assert [metric.value for metric in app.metric] == ["0", "0", "0", "—"]
+    assert not app.dataframe
+    assert "No reviews match" in app.info[0].value
+    app.multiselect[0].unselect("Research")
+    app.multiselect[3].unselect("Rejected")
+    app.multiselect[2].select("Grace").run()
+    assert [metric.value for metric in app.metric] == ["1", "1", "0", "100.0%"]
+    assert not app.exception
+
+
+def test_empty_summary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An empty history needs no reviewer identity and creates no database."""
+    database = tmp_path / "reviews.sqlite3"
+    monkeypatch.setenv("REVIEW_DB", str(database))
+    app = open_summary()
+    assert "No reviews" in app.info[0].value
+    assert not database.exists()
+    assert not app.exception
+
+
+def test_legacy_summary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Old reviews remain visible without schema migration or missing-field errors."""
+    database = tmp_path / "reviews.sqlite3"
+    monkeypatch.setenv("REVIEW_DB", str(database))
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute(
+            "CREATE TABLE reviews (filename TEXT, validator TEXT, accepted INTEGER, "
+            "notes TEXT, dicom_data BLOB)",
+        )
+        connection.execute(
+            "INSERT INTO reviews VALUES ('old.dcm', 'Ada', 1, '', X'00')"
+        )
+    app = open_summary()
+    assert app.metric[0].value == "1"
+    assert app.dataframe[0].value["Use case"].to_list() == ["Not recorded"]
+    assert review_history(database)[0]["Source path"] == ""
+    with closing(sqlite3.connect(database)) as connection:
+        assert "use_case" not in {
+            row[1] for row in connection.execute("PRAGMA table_info(reviews)")
+        }
+    assert not app.exception
+
+
+def test_summary_database_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Report an unreadable database without displaying misleading zero counts."""
+    monkeypatch.setenv("REVIEW_DB", str(tmp_path))
+    app = open_summary()
+    assert "Could not load review history" in app.error[0].value
+    assert not app.metric
+    assert not app.exception
