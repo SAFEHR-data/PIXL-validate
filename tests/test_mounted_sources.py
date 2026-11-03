@@ -1,5 +1,5 @@
 # Copyright (c) 2026 SAFEHR Data
-"""Exercise mounted source configuration on the Reviewer page."""
+"""Exercise mounted source configuration on the Setup page."""
 
 from pathlib import Path
 from typing import TYPE_CHECKING

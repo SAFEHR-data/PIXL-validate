@@ -1,5 +1,5 @@
 # Copyright (c) 2026 SAFEHR Data
-"""Collect reviewer details before entering the review page."""
+"""Configure a source and reviewer before entering the review page."""
 
 import os
 import sqlite3
@@ -10,7 +10,10 @@ import streamlit as st
 from pixl_validate.data_source import select_source
 from pixl_validate.folders import folder_use_case, save_folder_use_case
 
-st.title("PIXL Validate")
+if not st.session_state.get("authenticated"):
+    st.switch_page("pages/login.py")
+
+st.title("PIXL Validate setup")
 directory = select_source()
 if directory is None:
     st.stop()
@@ -28,10 +31,7 @@ else:
     st.info("No use case is defined for this folder. Enter one below.")
 
 with st.form(f"reviewer:{directory}"):
-    validator = st.text_input(
-        "Validator name",
-        value=st.session_state.get("validator", ""),
-    ).strip()
+    validator = st.session_state.get("validator", "")
     use_case = st.text_input(
         "Use case",
         value=existing_use_case or "",
@@ -41,15 +41,14 @@ with st.form(f"reviewer:{directory}"):
     submitted = st.form_submit_button("Start reviewing")
 
 if submitted:
-    if validator and use_case:
+    if use_case:
         try:
             save_folder_use_case(database, directory, use_case)
         except (sqlite3.Error, OSError) as exc:
             st.error(f"Could not save folder settings: {exc}")
         else:
-            st.session_state["validator"] = validator
             st.session_state["use_case"] = use_case
             st.session_state["directory"] = str(directory)
             st.switch_page("pages/review.py")
     else:
-        st.error("Enter your name and a use case to start reviewing.")
+        st.error("A use case is required to start reviewing.")

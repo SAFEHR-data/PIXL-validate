@@ -177,7 +177,7 @@ def test_change_reviewer(dashboard: AppTest, review_files: Path) -> None:
     """Returning to reviewer details updates attribution for later decisions."""
     dashboard.text_input[0].input("Ada")
     dashboard.button[0].click().run()
-    dashboard.switch_page("pages/reviewer.py").run()
+    dashboard.switch_page("pages/setup.py").run()
     assert dashboard.text_input[0].value == "Ada"
     assert not any(box.label == "DICOM file" for box in dashboard.selectbox)
     dashboard.text_input[0].input("Grace")
@@ -227,7 +227,7 @@ def test_folder_and_use_case_queues(review_files: Path) -> None:
     assert app.text_input[1].value == "Research"
     app.button[0].click().run()
     assert app.selectbox[0].options == ["a-multiframe.dcm", "b-single.dcm"]
-    app.switch_page("pages/reviewer.py").run()
+    app.switch_page("pages/setup.py").run()
     app.selectbox[0].select(nested).run()
     app.checkbox[0].check().run()
     app.text_input[1].input("Another use case")

@@ -141,7 +141,10 @@ make app
 ```
 
 Open the local URL printed by Streamlit (normally `http://localhost:8501`).
-Choose a source on the **Reviewer** page:
+The **Login** page accepts `dummy_user1` or `dummy_user2` with any password.
+The entered username is recorded as the validator. This is a temporary demo
+login only; it does not verify passwords or provide production authentication.
+Choose a source on the **Setup** page:
 
 - **Upload a folder** opens your system's folder-selection dialog. Select a local
   folder to upload its `.dcm` files, including subfolders.
@@ -181,7 +184,7 @@ and DICOM metadata on the right. The left half always has two panels: **First
 image** and **Last image**. A missing image shows an **Image not found** icon;
 single-frame files have one placeholder and metadata-only files have two.
 Click **Accept** or **Reject** to record a decision. Notes are optional. Use the
-sidebar to return to the **Reviewer** page when changing reviewers, use cases,
+sidebar to return to the **Setup** page when changing reviewers, use cases,
 or folders. The review queue excludes files already accepted or rejected by
 any reviewer for the same use case. Each saved decision advances to the next
 file; an empty queue shows a completion message. Use case names are case-sensitive.
