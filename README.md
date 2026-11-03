@@ -147,6 +147,24 @@ Choose a source on the **Reviewer** page:
   folder to upload its `.dcm` files, including subfolders.
 - **Included examples** lets you select a sample folder populated by
   `make download-samples`, such as `example-mri` or `example-mixed`.
+- **Mounted folders** lists server folders configured by the `DICOM_MOUNTS`
+  environment variable. Separate paths with `:` in Linux containers. Each
+  selected mount includes `.dcm` files in its subfolders.
+
+For Docker, bind-mount source data into the container and list those container
+paths in `DICOM_MOUNTS`. For example:
+
+```sh
+docker run \
+  --mount type=bind,src=/secure/site-a,dst=/data/site-a,readonly \
+  --mount type=bind,src=/secure/site-b,dst=/data/site-b,readonly \
+  -e DICOM_MOUNTS=/data/site-a:/data/site-b \
+  -e REVIEW_DB=/var/lib/pixl/reviews.sqlite3 \
+  --mount type=volume,src=pixl-reviews,dst=/var/lib/pixl \
+  pixl-validate
+```
+
+Mount the source data read-only and persist the review database separately.
 
 The selected folder's saved use case appears automatically; select **Edit use
 case** to change it. If none is defined, enter one. Enter the validator's name
