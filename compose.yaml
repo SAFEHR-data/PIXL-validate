@@ -1,0 +1,32 @@
+# Local demo only: self-signed certificate and default credentials.
+# Override credentials with a .env file (see README).
+services:
+  ftps:
+    build: ./docker/ftps
+    environment:
+      FTP_USER_NAME: ${FTP_USER_NAME:-pixl_user}
+      FTP_USER_PASSWORD: ${FTP_USER_PASSWORD:-longpassword}
+      FTP_PASV_ADDRESS: ${FTP_PASV_ADDRESS:-127.0.0.1}
+    ports:
+      - "${FTP_PORT:-20021}:990"
+      - "21100-21110:21100-21110"
+    volumes:
+      - ftps-uploads:/home/${FTP_USER_NAME:-pixl_user}
+    restart: unless-stopped
+
+  app:
+    build: .
+    environment:
+      DICOM_MOUNTS: /data/ftps
+    ports:
+      - "8501:8501"
+    volumes:
+      - ftps-uploads:/data/ftps:ro
+      - pixl-reviews:/var/lib/pixl
+    depends_on:
+      - ftps
+    restart: unless-stopped
+
+volumes:
+  ftps-uploads:
+  pixl-reviews:

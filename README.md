@@ -169,6 +169,34 @@ docker run \
 
 Mount the source data read-only and persist the review database separately.
 
+### Running with Docker Compose and FTPS
+
+`compose.yaml` starts the app together with a local FTPS server
+([vsftpd](https://security.appspot.com/vsftpd.html)). Like PIXL's test server it
+uses implicit FTPS (TLS from the first byte; not SFTP). Uploaded files go to
+the named volume `ftps-uploads`, which the app mounts read-only at `/data/ftps`
+through `DICOM_MOUNTS`.
+
+```sh
+docker compose up --build
+```
+
+Open `http://localhost:8501`, log in, then upload with any FTPS client using
+implicit TLS: host `localhost`, port `20021`, user `pixl_user`, password
+`longpassword`, passive mode, passive ports `21100-21110`. Accept the
+self-signed certificate (regenerated on each container start). The uploaded
+`.dcm` files, including subfolders, appear under **Mounted folders** on the
+**Setup** page after you reload the page.
+
+Set `FTP_USER_NAME`, `FTP_USER_PASSWORD`, `FTP_PORT` or `FTP_PASV_ADDRESS` in a
+`.env` file to override the defaults. Stopping with `docker compose down` keeps
+uploads and reviews; add `-v` to delete both volumes.
+
+This setup is for local development only: the default credentials are public
+and the certificate is self-signed. For a real deployment, supply your own
+credentials, certificate (`/etc/ssl/ftps/server.crt` and `server.key`) and
+network controls.
+
 The selected folder's saved use case appears automatically; select **Edit use
 case** to change it. If none is defined, enter one. Enter the validator's name
 and click **Start reviewing** to save the folder's use case and open the queue.
@@ -500,5 +528,6 @@ mkdocs serve
 - [ ] Evaluate PostgreSQL and file export for the wider review workflow.
 - [ ] Add authentication, including SAML support; choose an identity provider
       and integration approach.
+- [x] Provide a local Docker Compose FTPS server sharing uploads with the app.
 - [ ] Explore optional FTPS ingestion directly from PIXL.
 - [ ] Preserve reusable core logic for a possible future Django migration.

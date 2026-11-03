@@ -1,0 +1,12 @@
+.git
+.venv
+.env
+.tox
+.pytest_cache
+.ruff_cache
+__pycache__
+outputs
+site
+tests
+docs
+coverage.xml
