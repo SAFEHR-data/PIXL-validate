@@ -4,7 +4,7 @@
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from streamlit.testing.v1 import AppTest
+from tests.test_support import authenticated_app
 
 if TYPE_CHECKING:
     import pytest
@@ -24,13 +24,12 @@ def test_mount_selection_discovers_nested_dicoms(
     missing = tmp_path / "missing"
     monkeypatch.setenv("DICOM_MOUNTS", f"{first}:{second}:{missing}")
     monkeypatch.setenv("DICOM_DIR", str(tmp_path / "examples"))
-    app = AppTest.from_file(str(APP)).run()
+    app = authenticated_app()
     assert "No example DICOM" in app.info[0].value
     app.radio[0].set_value("Mounted folders").run()
     assert app.selectbox[0].options == [str(first)]
     assert "missing" in app.warning[0].value
-    app.text_input[0].input("Ada")
-    app.text_input[1].input("Research")
+    app.text_input[0].input("Research")
     app.button[0].click().run()
     assert app.selectbox[0].options == ["nested/scan.dcm"]
     assert not app.exception
@@ -44,7 +43,7 @@ def test_empty_mounts_are_available_as_an_option(
     empty.mkdir()
     monkeypatch.setenv("DICOM_MOUNTS", str(empty))
     monkeypatch.setenv("DICOM_DIR", str(tmp_path / "examples"))
-    app = AppTest.from_file(str(APP)).run()
+    app = authenticated_app()
     app.radio[0].set_value("Mounted folders").run()
     assert "No readable DICOM files" in app.info[0].value
     assert not app.text_input
