@@ -141,13 +141,21 @@ make app
 ```
 
 Open the local URL printed by Streamlit (normally `http://localhost:8501`).
-Enter the validator's name on the **Reviewer** page and click **Start reviewing**.
+Select a **DICOM folder** first on the **Reviewer** page. Its saved use case
+appears automatically; select **Edit use case** to change it. If none is defined,
+enter one. Enter the validator's name and click **Start reviewing** to save the
+folder's use case and open the review queue. Folder choices come from the
+app server's `DICOM_DIR` (default `outputs/`), including folders containing
+DICOM files. Selecting a folder includes its subfolders.
 On the separate **Review** page, select a file and inspect its images on the left
 and DICOM metadata on the right. The left half always has two panels: **First
 image** and **Last image**. A missing image shows an **Image not found** icon;
 single-frame files have one placeholder and metadata-only files have two.
 Click **Accept** or **Reject** to record a decision. Notes are optional. Use the
-sidebar to return to the **Reviewer** page when changing reviewers.
+sidebar to return to the **Reviewer** page when changing reviewers, use cases,
+or folders. The review queue excludes files already accepted or rejected by
+any reviewer for the same use case. Each saved decision advances to the next
+file; an empty queue shows a completion message. Use case names are case-sensitive.
 
 The app recursively lists `.dcm` files under `outputs/` by default. To review
 your own directory and choose the SQLite database location:
@@ -162,12 +170,20 @@ The equivalent direct launch command is:
 uv run --locked streamlit run app.py
 ```
 
-`REVIEW_DB` defaults to `outputs/reviews.sqlite3`. The database and `reviews`
-table are created on the first decision. Each record contains the filename
-relative to `DICOM_DIR`, the original DICOM file bytes, validator name,
-acceptance flag (`1` or `0`), notes, and a UTC timestamp. Re-reviewing a file
-adds a new record, including another copy of its bytes; ordinary page reruns
-do not save decisions. The UI confirms a review only after the database write
+`REVIEW_DB` defaults to `outputs/reviews.sqlite3`. Folder settings are saved in
+the `review_folders` table when starting a review session. For older databases,
+an unambiguous use case from past reviews in the selected folder is suggested;
+if multiple use cases exist, enter the one to use. Editing a folder's use case
+does not alter historical decisions and switches to that use case's queue.
+The `reviews` table is created on the first decision. Each record contains the filename
+relative to the selected folder, its absolute source path, the use case,
+original DICOM file bytes, validator name, acceptance flag (`1` or `0`), notes,
+and a UTC timestamp. Queue membership uses the absolute file path and use case,
+so moving a file makes it a new queue entry; replacing its contents at the same
+path does not. Existing databases are upgraded automatically when saving.
+Older records without a use case and source path remain stored but do not
+exclude files from the new queues. Ordinary page reruns do not save decisions.
+The UI confirms a review only after the database write
 succeeds.
 
 This initial page reviews individual files, including multi-frame files;
@@ -270,7 +286,10 @@ uv run --locked python -m examples.download_samples
 ```
 
 The script obtains these pydicom samples and verifies that their endpoint
-images decode before copying them into `outputs/<sample-name>/`:
+images decode before copying them into two folders with multiple files:
+`outputs/example-mri/` contains the three MR samples and
+`outputs/example-mixed/` contains the CT and colour samples. These are example
+review batches, not single DICOM series.
 
 - `CT_small.dcm`: a CT image.
 - `MR_small.dcm`: a single-frame MR image.

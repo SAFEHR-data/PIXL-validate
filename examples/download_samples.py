@@ -44,8 +44,10 @@ def main() -> None:
                 1, f"Could not obtain {name}. Check network access and retry.\n"
             )
         # Fail visibly if a sample cannot be decoded by the dashboard.
-        build_series_preview([dcmread(path)], order_key=None)
-        destination = args.output / Path(name).stem / name
+        dataset = dcmread(path)
+        build_series_preview([dataset], order_key=None)
+        group = "example-mri" if dataset.Modality == "MR" else "example-mixed"
+        destination = args.output / group / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         copyfile(path, destination)
         sys.stdout.write(f"Ready: {destination}\n")
