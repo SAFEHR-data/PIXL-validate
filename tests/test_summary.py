@@ -6,19 +6,19 @@ from contextlib import closing
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from streamlit.testing.v1 import AppTest
-
 from pixl_validate.reviews import review_history, save_review
+from tests.test_support import authenticated_app
 
 if TYPE_CHECKING:
     import pytest
+    from streamlit.testing.v1 import AppTest
 
 APP = Path(__file__).resolve().parents[1] / "app.py"
 
 
 def open_summary() -> AppTest:
     """Navigate to the summary without entering reviewer details."""
-    app = AppTest.from_file(str(APP)).run()
+    app = authenticated_app()
     return app.switch_page("pages/summary.py").run()
 
 

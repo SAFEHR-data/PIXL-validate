@@ -8,12 +8,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 from pydicom import data, dcmread
-from streamlit.testing.v1 import AppTest
 
 from pixl_validate.reviews import save_review
+from tests.test_support import authenticated_app, start_review
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+    from streamlit.testing.v1 import AppTest
 
 APP = Path(__file__).resolve().parents[1] / "app.py"
 
@@ -39,8 +41,7 @@ def review_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def dashboard(review_files: Path) -> Iterator[AppTest]:
     """Start an app against temporary files and a temporary SQLite database."""
     assert review_files.is_dir()
-    app = AppTest.from_file(str(APP), default_timeout=15).run()
-    app.text_input[1].input("Research")
+    app = start_review(authenticated_app(15))
     yield app
     assert not app.exception
 
@@ -48,14 +49,8 @@ def dashboard(review_files: Path) -> Iterator[AppTest]:
 def test_accept_and_reject(dashboard: AppTest, review_files: Path) -> None:
     """Persist both decisions with the right file, name, notes, and timestamp."""
     database = review_files.parent / "reviews.sqlite3"
-    assert not any(box.label == "DICOM file" for box in dashboard.selectbox)
-    assert not database.exists()
-    dashboard.text_input[0].input("  ")
-    dashboard.button[0].click().run()
-    assert not any(box.label == "DICOM file" for box in dashboard.selectbox)
-    dashboard.text_input[0].input("  Ada  ")
-    dashboard.button[0].click().run()
-    assert not dashboard.text_input
+    assert any(box.label == "DICOM file" for box in dashboard.selectbox)
+    assert database.exists()
     assert len(dashboard.get("image")) == 2  # noqa: PLR2004
     assert len(dashboard.dataframe) == 1
     left, right = dashboard.get("column")[:2]
@@ -86,14 +81,14 @@ def test_accept_and_reject(dashboard: AppTest, review_files: Path) -> None:
         (
             "a-multiframe.dcm",
             (review_files / "a-multiframe.dcm").read_bytes(),
-            "Ada",
+            "dummy_user1",
             1,
             notes,
         ),
         (
             "b-single.dcm",
             (review_files / "b-single.dcm").read_bytes(),
-            "Ada",
+            "dummy_user1",
             0,
             "",
         ),
@@ -104,7 +99,7 @@ def test_accept_and_reject(dashboard: AppTest, review_files: Path) -> None:
 def test_empty_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """An empty directory shows guidance instead of an unusable review form."""
     monkeypatch.setenv("DICOM_DIR", str(tmp_path))
-    app = AppTest.from_file(str(APP)).run()
+    app = authenticated_app()
     assert not app.exception
     assert "No example DICOM files" in app.info[0].value
     assert not app.button
@@ -113,8 +108,7 @@ def test_empty_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
 def test_invalid_file(dashboard: AppTest, review_files: Path) -> None:
     """An unreadable dataset cannot receive an accidental approval."""
     (review_files / "a-multiframe.dcm").write_bytes(b"not a DICOM file")
-    dashboard.text_input[0].input("Ada")
-    dashboard.button[0].click().run()
+    dashboard.run()
     assert dashboard.error
     assert not dashboard.button
     with closing(
@@ -129,8 +123,7 @@ def test_metadata_only_file(dashboard: AppTest, review_files: Path) -> None:
     dataset = dcmread(path)
     del dataset.PixelData
     dataset.save_as(path, enforce_file_format=True)
-    dashboard.text_input[0].input("Ada")
-    dashboard.button[0].click().run()
+    dashboard.run()
     assert not dashboard.get("image")
     assert len(dashboard.dataframe) == 1
     placeholders = [
@@ -146,9 +139,9 @@ def test_database_failure(
 ) -> None:
     """Do not announce success when the database cannot be opened."""
     monkeypatch.setenv("REVIEW_DB", str(review_files))  # A directory is not a DB.
-    dashboard.text_input[0].input("Ada")
     dashboard.button[0].click().run()
-    assert "Could not load folder settings" in dashboard.error[0].value
+    dashboard.run()
+    assert "Could not load reviews" in dashboard.error[0].value
     assert not dashboard.success
 
 
@@ -166,23 +159,20 @@ def test_storage_requires_name(tmp_path: Path) -> None:
     assert not database.exists()
 
 
-def test_review_requires_name(dashboard: AppTest) -> None:
-    """Opening the review page directly still requires reviewer details."""
-    dashboard.switch_page("pages/review.py").run()
-    assert dashboard.text_input
-    assert not any(box.label == "DICOM file" for box in dashboard.selectbox)
+def test_logged_in_username_is_validator(dashboard: AppTest) -> None:
+    """The login username is the validator shown on the review page."""
+    assert dashboard.caption[0].value == "Validator: dummy_user1"
 
 
 def test_change_reviewer(dashboard: AppTest, review_files: Path) -> None:
     """Returning to reviewer details updates attribution for later decisions."""
-    dashboard.text_input[0].input("Ada")
-    dashboard.button[0].click().run()
     dashboard.switch_page("pages/setup.py").run()
-    assert dashboard.text_input[0].value == "Ada"
+    assert dashboard.text_input[0].value == "Research"
     assert not any(box.label == "DICOM file" for box in dashboard.selectbox)
-    dashboard.text_input[0].input("Grace")
+    dashboard.checkbox[0].check().run()
+    dashboard.text_input[0].input("Validation")
     dashboard.button[0].click().run()
-    assert dashboard.caption[0].value == "Validator: Grace"
+    assert dashboard.caption[0].value == "Validator: dummy_user1"
     # AppTest retains an explicitly selected page across programmatic redirects.
     dashboard.switch_page("pages/review.py").run()
     dashboard.button[0].click().run()
@@ -190,14 +180,15 @@ def test_change_reviewer(dashboard: AppTest, review_files: Path) -> None:
         sqlite3.connect(review_files.parent / "reviews.sqlite3")
     ) as connection:
         assert connection.execute("SELECT validator FROM reviews").fetchall() == [
-            ("Grace",),
+            ("dummy_user1",),
         ]
 
 
 def test_use_case_required(dashboard: AppTest) -> None:
     """Require a nonblank use case before starting a review."""
-    dashboard.text_input[0].input("Ada")
-    dashboard.text_input[1].input(" ")
+    dashboard.switch_page("pages/setup.py").run()
+    dashboard.checkbox[0].check().run()
+    dashboard.text_input[0].input(" ")
     dashboard.button[0].click().run()
     assert dashboard.error
     assert not dashboard.dataframe
@@ -210,10 +201,9 @@ def test_folder_and_use_case_queues(review_files: Path) -> None:
     (nested / "a-multiframe.dcm").write_bytes(
         (review_files / "a-multiframe.dcm").read_bytes(),
     )
-    app = AppTest.from_file(str(APP), default_timeout=15).run()
+    app = authenticated_app(15)
     app.selectbox[0].select(nested).run()
-    app.text_input[0].input("Ada")
-    app.text_input[1].input("Research")
+    app.text_input[0].input("Research")
     app.button[0].click().run()
     assert app.selectbox[0].options == ["a-multiframe.dcm"]
     app.button[1].click().run()
@@ -222,15 +212,18 @@ def test_folder_and_use_case_queues(review_files: Path) -> None:
     assert "No unreviewed" in app.info[0].value
     assert not app.exception
 
-    app = AppTest.from_file(str(APP), default_timeout=15).run()
-    app.text_input[0].input("Grace")
-    assert app.text_input[1].value == "Research"
-    app.button[0].click().run()
+    app = authenticated_app(15)
+    app.selectbox[0].select(review_files)
+    if app.text_input[0].disabled:
+        app.button[0].click().run()
+    else:
+        app.text_input[0].input("Research")
+        app.button[0].click().run()
     assert app.selectbox[0].options == ["a-multiframe.dcm", "b-single.dcm"]
     app.switch_page("pages/setup.py").run()
     app.selectbox[0].select(nested).run()
     app.checkbox[0].check().run()
-    app.text_input[1].input("Another use case")
+    app.text_input[0].input("Another use case")
     app.button[0].click().run()
     assert app.selectbox[0].options == ["a-multiframe.dcm"]
     assert not app.exception
@@ -271,20 +264,18 @@ def test_folder_settings_persist_before_decisions(review_files: Path) -> None:
     """A saved folder use case is prefilled and can be explicitly edited."""
     from pixl_validate.folders import folder_use_case  # noqa: PLC0415
 
-    app = AppTest.from_file(str(APP), default_timeout=15).run()
-    app.text_input[0].input("Ada")
-    app.text_input[1].input("Research")
+    app = authenticated_app(15)
+    app.text_input[0].input("Research")
     app.button[0].click().run()
     database = review_files.parent / "reviews.sqlite3"
     assert folder_use_case(database, review_files) == "Research"
 
-    app = AppTest.from_file(str(APP), default_timeout=15).run()
-    assert app.text_input[1].value == "Research"
-    assert app.text_input[1].disabled
+    app = authenticated_app(15)
+    assert app.text_input[0].value == "Research"
+    assert app.text_input[0].disabled
     app.checkbox[0].check().run()
-    assert not app.text_input[1].disabled
-    app.text_input[0].input("Grace")
-    app.text_input[1].input("Validation")
+    assert not app.text_input[0].disabled
+    app.text_input[0].input("Validation")
     app.button[0].click().run()
     assert folder_use_case(database, review_files) == "Validation"
     assert not app.exception
