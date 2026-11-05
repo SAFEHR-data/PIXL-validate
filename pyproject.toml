@@ -41,6 +41,7 @@ dependencies = [
     "matplotlib>=3.11.2",
     "numpy>=2.5.4",
     "pydicom>=3.0.2",
+    "streamlit>=1.66.1",
 ]
 description = "Application to allow easy validation of DICOM studies and persist the output"
 dynamic = [
@@ -58,9 +59,10 @@ requires-python = ">=3.14"
 urls.homepage = "https://github.com/SAFEHR-data/pixl-validate"
 
 [tool.coverage]
-report = {sort = "cover"}
+report = {fail_under = 99, sort = "cover"}
 run = {branch = true, parallel = true, source = [
     "dicom",
+    "pixl_validate",
 ]}
 paths.source = [
     "src",
@@ -87,6 +89,8 @@ lint.ignore = [
     "D407", # removed dashes lines under sections
     "D417", # argument description in docstring (unreliable)
     "ISC001", # simplify implicit str concatenation (ruff-format recommended)
+    "TC002", # keep runtime imports explicit
+    "TC003", # keep standard-library imports at runtime
 ]
 lint.per-file-ignores = {"tests*" = [
     "INP001", # File is part of an implicit namespace package.

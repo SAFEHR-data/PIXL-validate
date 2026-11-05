@@ -7,12 +7,14 @@ RUN = $(UV) run --locked --group test
 ARGS ?=
 HOOK ?=
 
-.PHONY: help sync test typecheck pre-commit examples example-metadata example-sample example-series
+.PHONY: help sync app test typecheck pre-commit examples example-metadata example-sample example-series download-samples
 
 help:
 	@printf '%s\n' \
 	  'make sync              Install locked development and test dependencies' \
-	  'make test              Run pytest (optional ARGS="-q")' \
+	  'make app               Start the Streamlit review app' \
+	  'make download-samples  Fetch five DICOM samples for the dashboard' \
+	  'make test              Run pytest with a coverage report (optional ARGS="-q")' \
 	  'make typecheck         Run ty across the project' \
 	  'make pre-commit        Run all hooks (optional HOOK=ty)' \
 	  'make examples          Run all three examples with their defaults' \
@@ -24,8 +26,14 @@ help:
 sync:
 	$(UV) sync --locked --group test
 
+app:
+	$(RUN) streamlit run app.py $(ARGS)
+
+download-samples:
+	$(RUN) python -m examples.download_samples $(ARGS)
+
 test:
-	$(RUN) pytest $(ARGS)
+	$(RUN) pytest --cov --cov-report=term-missing $(ARGS)
 
 typecheck:
 	$(RUN) ty check $(ARGS)

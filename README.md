@@ -29,10 +29,11 @@ College London.
 
 ### Current Status
 
-DICOM preprocessing and Matplotlib previews are implemented. These provide
-endpoint images for a series and metadata for each source dataset. The
-Streamlit review application, durable decision recording, authentication, and
-container deployment are planned.
+DICOM preprocessing, Matplotlib previews, and a basic Streamlit review page
+are implemented. Reviewers enter their name, select a local DICOM file, inspect
+its first and last frames and metadata, and accept or reject it with optional
+notes. SQLite stores each decision and a copy of the reviewed file.
+Authentication and container deployment are planned.
 
 Metadata currently hides binary payloads and summarizes nested sequences by
 item count rather than expanding their contents. Image previews show decoded
@@ -49,10 +50,9 @@ windowing or lookup tables.
    A single-frame series has one preview image.
 4. Let the reviewer mark each series as **De-identified** or
    **Not de-identified** using a pair of buttons.
-5. Initially retain decisions in Streamlit session state. This supports the
-   active review session but does not provide a durable audit trail.
-6. Add durable recording through PostgreSQL or downloadable files. The storage
-   choice and record format remain open.
+5. The initial file-based app records decisions durably in SQLite. Each
+   submission appends a review rather than overwriting earlier decisions.
+6. Consider PostgreSQL or downloadable results as the workflow develops.
 
 Desirable information for eventual review records includes the study UID,
 manufacturers, series descriptions, and series numbers.
@@ -75,7 +75,8 @@ Centre for Advanced Research Computing, University College London
 - pydicom for DICOM datasets and pixel decoding
 - NumPy for pixel arrays
 - Matplotlib for image previews
-- Streamlit for the planned review interface
+- Streamlit for the review interface
+- SQLite for local review records
 
 ## Planned Architecture
 
@@ -84,8 +85,9 @@ The UI should call plain Python functions and work with framework-independent
 data types. Rendering, persistence, ingestion, and authentication should have
 separate responsibilities.
 
-Decision recording should sit behind a small interface so PostgreSQL storage
-or file export can be introduced without rewriting the review page.
+Decision recording uses a small, framework-independent SQLite function so
+PostgreSQL storage or file export can be introduced without rewriting the
+review page.
 Authentication will protect the review application and its data, with future
 support for SAML. The identity provider and integration approach are undecided.
 
@@ -131,9 +133,134 @@ uv pip install -e .
 
 ### Running Locally
 
-There is no application entry point yet. The preprocessing and rendering
-functions can be used from Python; Streamlit launch and container instructions
-will be added when the review application is implemented.
+Populate the file list with pydicom samples and launch the dashboard:
+
+```sh
+make download-samples
+make app
+```
+
+Open the local URL printed by Streamlit (normally `http://localhost:8501`).
+The **Login** page accepts `dummy_user1` or `dummy_user2` with any password.
+The entered username is recorded as the validator. This is a temporary demo
+login only; it does not verify passwords or provide production authentication.
+Choose a source on the **Setup** page:
+
+- **Upload a folder** opens your system's folder-selection dialog. Select a local
+  folder to upload its `.dcm` files, including subfolders.
+- **Included examples** lets you select a sample folder populated by
+  `make download-samples`, such as `example-mri` or `example-mixed`.
+- **Mounted folders** lists server folders configured by the `DICOM_MOUNTS`
+  environment variable. Separate paths with `:` in Linux containers. Each
+  selected mount includes `.dcm` files in its subfolders.
+
+For Docker, bind-mount source data into the container and list those container
+paths in `DICOM_MOUNTS`. For example:
+
+```sh
+docker run \
+  --mount type=bind,src=/secure/site-a,dst=/data/site-a,readonly \
+  --mount type=bind,src=/secure/site-b,dst=/data/site-b,readonly \
+  -e DICOM_MOUNTS=/data/site-a:/data/site-b \
+  -e REVIEW_DB=/var/lib/pixl/reviews.sqlite3 \
+  --mount type=volume,src=pixl-reviews,dst=/var/lib/pixl \
+  pixl-validate
+```
+
+Mount the source data read-only and persist the review database separately.
+
+### Running with Docker Compose and FTPS
+
+`compose.yaml` starts the app together with a local FTPS server
+([vsftpd](https://security.appspot.com/vsftpd.html)). Like PIXL's test server it
+uses implicit FTPS (TLS from the first byte; not SFTP). Uploaded files go to
+the named volume `ftps-uploads`, which the app mounts read-only at `/data/ftps`
+through `DICOM_MOUNTS`.
+
+```sh
+docker compose up --build
+```
+
+The image includes the five pydicom samples, so **Included examples** works
+immediately (the build downloads any that pydicom does not bundle). Open
+`http://localhost:8501`, log in, then upload with any FTPS client using
+implicit TLS: host `localhost`, port `20021`, user `pixl_user`, password
+`longpassword`, passive mode, passive ports `21100-21110`. Accept the
+self-signed certificate (regenerated on each container start). The uploaded
+`.dcm` files, including subfolders, appear under **Mounted folders** on the
+**Setup** page after you reload the page.
+
+Set `FTP_USER_NAME`, `FTP_USER_PASSWORD`, `FTP_PORT` or `FTP_PASV_ADDRESS` in a
+`.env` file to override the defaults. Stopping with `docker compose down` keeps
+uploads and reviews; add `-v` to delete both volumes.
+
+This setup is for local development only: the default credentials are public
+and the certificate is self-signed. For a real deployment, supply your own
+credentials, certificate (`/etc/ssl/ftps/server.crt` and `server.key`) and
+network controls.
+
+The selected folder's saved use case appears automatically; select **Edit use
+case** to change it. If none is defined, enter one. Enter the validator's name
+and click **Start reviewing** to save the folder's use case and open the queue.
+
+Uploaded files are stored under `outputs/uploads/` (override with `UPLOAD_DIR`).
+Relative paths are preserved. Re-uploading identical file paths and contents
+resumes the same batch, including its saved use case and review progress. Adding,
+removing, renaming, or changing files creates a new batch. Uploads are kept
+separate from the example selector. Files are limited to 200 MB each by default;
+Streamlit's `server.maxUploadSize` setting controls this limit.
+On the separate **Review** page, select a file and inspect its images on the left
+and DICOM metadata on the right. The left half always has two panels: **First
+image** and **Last image**. A missing image shows an **Image not found** icon;
+single-frame files have one placeholder and metadata-only files have two.
+Click **Accept** or **Reject** to record a decision. Notes are optional. Use the
+sidebar to return to the **Setup** page when changing reviewers, use cases,
+or folders. The review queue excludes files already accepted or rejected by
+any reviewer for the same use case. Each saved decision advances to the next
+file; an empty queue shows a completion message. Use case names are case-sensitive.
+
+Open **Summary** in the sidebar to see total reviews, accepted and rejected
+counts, acceptance rate, a breakdown by use case, and the recorded decisions
+with reviewer names, notes, file paths, and timestamps. Filter by use case,
+folder, reviewer, or decision; all counts and tables follow those filters.
+Counts represent saved decisions, including repeat reviews, rather than unique
+files or remaining work. Use **Refresh** to pick up new decisions. The summary
+does not require entering reviewer details and does not load stored DICOM bytes.
+
+The example selector lists folders containing `.dcm` files under `outputs/` by
+default, excluding uploaded batches. To provide a different server-side sample
+directory and choose the SQLite database location:
+
+```sh
+DICOM_DIR=/path/to/dicoms REVIEW_DB=outputs/reviews.sqlite3 make app
+```
+
+The equivalent direct launch command is:
+
+```sh
+uv run --locked streamlit run app.py
+```
+
+`REVIEW_DB` defaults to `outputs/reviews.sqlite3`. Folder settings are saved in
+the `review_folders` table when starting a review session. For older databases,
+an unambiguous use case from past reviews in the selected folder is suggested;
+if multiple use cases exist, enter the one to use. Editing a folder's use case
+does not alter historical decisions and switches to that use case's queue.
+The `reviews` table is created on the first decision. Each record contains the filename
+relative to the selected folder, its absolute source path, the use case,
+original DICOM file bytes, validator name, acceptance flag (`1` or `0`), notes,
+and a UTC timestamp. Queue membership uses the absolute file path and use case,
+so moving a file makes it a new queue entry; replacing its contents at the same
+path does not. Existing databases are upgraded automatically when saving.
+Older records without a use case and source path remain stored but do not
+exclude files from the new queues. Ordinary page reruns do not save decisions.
+The UI confirms a review only after the database write
+succeeds.
+
+This initial page reviews individual files, including multi-frame files;
+grouping multiple files into studies and series remains future work. The name
+field identifies a review but is not authentication. Rendering and metadata
+limitations are described under Current Status above.
 
 ### Using the Makefile
 
@@ -163,6 +290,8 @@ Running `make` without a target displays help. Available targets are:
 | ----------------------- | -------------------------------------------- |
 | `make` or `make help`   | List available targets                       |
 | `make sync`             | Install development and test dependencies    |
+| `make app`              | Start the Streamlit review dashboard         |
+| `make download-samples` | Fetch five DICOM samples for the dashboard   |
 | `make test`             | Run the test suite                           |
 | `make typecheck`        | Run ty                                       |
 | `make pre-commit`       | Run every pre-commit hook against all files  |
@@ -218,6 +347,38 @@ If uv is not on your `PATH`, select its executable with
 the targets do not suppress test or hook failures.
 
 ### Example Scripts
+
+To populate the dashboard with several files:
+
+```sh
+make download-samples
+# Or run the script directly:
+uv run --locked python -m examples.download_samples
+```
+
+The script obtains these pydicom samples and verifies that their endpoint
+images decode before copying them into two folders with multiple files:
+`outputs/example-mri/` contains the three MR samples and
+`outputs/example-mixed/` contains the CT and colour samples. These are example
+review batches, not single DICOM series.
+
+- `CT_small.dcm`: a CT image.
+- `MR_small.dcm`: a single-frame MR image.
+- `emri_small.dcm`: ten MR frames in one file.
+- `MR-SIEMENS-DICOM-WithOverlays.dcm`: an MR dataset with overlay metadata.
+- `SC_rgb.dcm`: a colour secondary-capture image.
+
+Bundled files and cached downloads are reused; missing samples are downloaded
+to pydicom's cache. Re-running overwrites the matching DICOM files and retains
+unrelated files. This command copies DICOM files only; the dashboard renders
+previews when a file is selected. Refresh the app after downloading to update
+the dropdown. Overlays remain metadata and are not drawn on the previews.
+
+Choose a subset or a different destination with:
+
+```sh
+make download-samples ARGS="--samples CT_small.dcm MR_small.dcm --output outputs/demo"
+```
 
 After installing the project in editable mode, run these commands from the
 repository root with that Python environment active. Each script supports
@@ -362,11 +523,13 @@ mkdocs serve
 
 - [ ] Assess existing tools and confirm the review and sampling workflow.
 - [x] Implement DICOM metadata extraction and series endpoint previews.
-- [ ] Build the Streamlit review page using the existing preprocessing.
+- [x] Build a basic Streamlit file review page using the existing preprocessing.
+- [ ] Extend the page to group files by study and series.
 - [ ] Containerise the app with a non-root runtime and external configuration.
-- [ ] Add durable decision recording and an audit trail; choose PostgreSQL or
-      file export and define the record format.
+- [x] Store review decisions and original files in a local SQLite database.
+- [ ] Evaluate PostgreSQL and file export for the wider review workflow.
 - [ ] Add authentication, including SAML support; choose an identity provider
       and integration approach.
+- [x] Provide a local Docker Compose FTPS server sharing uploads with the app.
 - [ ] Explore optional FTPS ingestion directly from PIXL.
 - [ ] Preserve reusable core logic for a possible future Django migration.

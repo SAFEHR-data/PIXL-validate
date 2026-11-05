@@ -4,14 +4,14 @@
 import argparse
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from pydicom import data, dcmread
 
-from dicom.extract_data import build_series_preview, render_series_preview
-
-if TYPE_CHECKING:
-    from dicom.extract_data import DicomSeriesDisplay
+from dicom.extract_data import (
+    DicomSeriesDisplay,
+    build_series_preview,
+    render_series_preview,
+)
 
 
 def save_display(display: DicomSeriesDisplay, output: Path) -> None:

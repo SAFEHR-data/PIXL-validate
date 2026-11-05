@@ -1,0 +1,119 @@
+# Copyright (c) 2026 SAFEHR Data
+"""Select uploaded folders or server-provided example DICOM files."""
+
+import os
+from pathlib import Path
+
+import streamlit as st
+
+from pixl_validate.uploads import save_uploads
+
+
+def select_source() -> Path | None:
+    """Offer examples, native folder uploads, and configured server mounts."""
+    source = st.radio(
+        "DICOM source",
+        ("Included examples", "Upload a folder", "Mounted folders"),
+        horizontal=True,
+        key="dicom_source",
+    )
+    if source == "Upload a folder":
+        return uploaded_folder()
+    if source == "Mounted folders":
+        return mounted_folder()
+    return example_folder()
+
+
+def uploaded_folder() -> Path | None:
+    """Receive and persist the selected local DICOM folder."""
+    files = st.file_uploader(
+        "Choose a DICOM folder",
+        type=["dcm"],
+        accept_multiple_files="directory",
+        help="Select a folder on your computer, including its subfolders.",
+    )
+    if not files:
+        st.info("Choose a folder containing .dcm files to begin.")
+        return None
+    root = Path(os.environ.get("UPLOAD_DIR", "outputs/uploads")).resolve()
+    try:
+        directory = save_uploads(root, [(file.name, file.getvalue()) for file in files])
+    except (OSError, ValueError) as exc:
+        st.error(f"Could not save uploaded files: {exc}")
+        return None
+    st.caption(f"Uploaded {len(files)} DICOM files.")
+    return directory
+
+
+def mounted_folder() -> Path | None:
+    """Offer configured mounts that contain readable DICOM files."""
+    mounts = [
+        Path(value).expanduser().resolve()
+        for value in os.environ.get("DICOM_MOUNTS", "").split(os.pathsep)
+        if value.strip()
+    ]
+    available = []
+    unavailable = []
+    for mount in mounts:
+        if not mount.is_dir():
+            unavailable.append(mount)
+            continue
+        try:
+            has_dicoms = any(
+                path.is_file() and path.suffix.lower() == ".dcm"
+                for path in mount.rglob("*")
+            )
+        except OSError:
+            unavailable.append(mount)
+        else:
+            if has_dicoms:
+                available.append(mount)
+    if unavailable:
+        st.warning(
+            "Some configured mount folders are missing or unreadable: "
+            + ", ".join(map(str, unavailable))
+        )
+    if not available:
+        st.info("No readable DICOM files found in the configured mounts.")
+        return None
+    selected = Path(st.session_state.get("directory", available[0])).resolve()
+    return st.selectbox(
+        "Mounted folder",
+        available,
+        index=available.index(selected) if selected in available else 0,
+        format_func=str,
+    )
+
+
+def example_folder() -> Path | None:
+    """Offer sample folders found under the configured example root."""
+    root = Path(os.environ.get("DICOM_DIR", "outputs")).resolve()
+    upload_root = Path(os.environ.get("UPLOAD_DIR", "outputs/uploads")).resolve()
+    try:
+        folders = sorted(
+            {
+                path.parent
+                for path in root.rglob("*")
+                if path.is_file()
+                and path.suffix.lower() == ".dcm"
+                and not path.resolve().is_relative_to(upload_root)
+            }
+        )
+    except OSError as exc:
+        st.error(f"Could not load examples: {exc}")
+        return None
+    if not folders:
+        st.info(
+            "No example DICOM files found. Run `make download-samples`, "
+            "or upload a folder."
+        )
+        return None
+    selected = Path(st.session_state.get("directory", root))
+    return st.selectbox(
+        "Example folder",
+        folders,
+        index=folders.index(selected) if selected in folders else 0,
+        format_func=lambda path: (
+            str(path.relative_to(root)) if path != root else root.name
+        ),
+    )

@@ -1,18 +1,14 @@
 # Copyright (c) 2026 SAFEHR Data
 """Build endpoint previews and table-ready metadata from loaded DICOM datasets."""
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
+import numpy as np
+import numpy.typing as npt
 from matplotlib.figure import Figure
+from pydicom import Dataset
 from pydicom.pixels.utils import pixel_array
-
-if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
-
-    import numpy as np
-    import numpy.typing as npt
-    from pydicom import Dataset
 
 
 @dataclass(kw_only=True, frozen=True)
