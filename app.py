@@ -3,7 +3,13 @@
 
 import streamlit as st
 
+from pixl_validate.session import sign_out
+
 st.set_page_config(page_title="PIXL Validate", layout="wide")
+if st.session_state.get("authenticated"):
+    with st.sidebar:
+        st.caption(f"Signed in as {st.session_state['validator']}")
+        st.button("Log out", on_click=sign_out)
 st.navigation(
     [
         st.Page("pages/login.py", title="Login", icon=":material/login:"),
@@ -21,6 +27,11 @@ st.navigation(
             "pages/summary.py",
             title="Summary",
             icon=":material/assessment:",
+        ),
+        st.Page(
+            "pages/account.py",
+            title="Account",
+            icon=":material/manage_accounts:",
         ),
     ],
 ).run()

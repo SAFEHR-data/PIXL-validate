@@ -18,6 +18,10 @@ services:
     build: .
     environment:
       DICOM_MOUNTS: /data/ftps
+      SIGNUP_INVITE_CODE: ${SIGNUP_INVITE_CODE:?Set SIGNUP_INVITE_CODE in .env to allow account signup}
+      LOCAL_AUTH: ${LOCAL_AUTH:-true}
+      OIDC_ALLOWED_DOMAINS: ${OIDC_ALLOWED_DOMAINS:-}
+      OIDC_ALLOWED_EMAILS: ${OIDC_ALLOWED_EMAILS:-}
     ports:
       - "8501:8501"
     volumes:

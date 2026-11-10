@@ -33,7 +33,8 @@ DICOM preprocessing, Matplotlib previews, and a basic Streamlit review page
 are implemented. Reviewers enter their name, select a local DICOM file, inspect
 its first and last frames and metadata, and accept or reject it with optional
 notes. SQLite stores each decision and a copy of the reviewed file.
-Authentication and container deployment are planned.
+Reviewers sign in with a local account or single sign-on (OpenID Connect).
+Container deployment is available through Docker Compose.
 
 Metadata currently hides binary payloads and summarizes nested sequences by
 item count rather than expanding their contents. Image previews show decoded
@@ -88,8 +89,9 @@ separate responsibilities.
 Decision recording uses a small, framework-independent SQLite function so
 PostgreSQL storage or file export can be introduced without rewriting the
 review page.
-Authentication will protect the review application and its data, with future
-support for SAML. The identity provider and integration approach are undecided.
+Authentication protects the review application and its data. Local accounts
+and OpenID Connect single sign-on are supported; SAML is not, and the
+production identity provider (likely Microsoft Entra ID) is undecided.
 
 Package the application in a Docker image with a non-root runtime. Supply
 configuration and secrets at runtime rather than embedding them in the image.
@@ -141,9 +143,8 @@ make app
 ```
 
 Open the local URL printed by Streamlit (normally `http://localhost:8501`).
-The **Login** page accepts `dummy_user1` or `dummy_user2` with any password.
-The entered username is recorded as the validator. This is a temporary demo
-login only; it does not verify passwords or provide production authentication.
+See [Authentication](#authentication) to create an account or configure single
+sign-on; the signed-in username or email is recorded as the validator.
 Choose a source on the **Setup** page:
 
 - **Upload a folder** opens your system's folder-selection dialog. Select a local
@@ -169,6 +170,42 @@ docker run \
 
 Mount the source data read-only and persist the review database separately.
 
+### Authentication
+
+The **Login** page supports two methods, and the signed-in username (local
+account) or email (single sign-on) is stored as the validator on each decision.
+
+**Local accounts** (on by default) use a username and password. Passwords are
+hashed with scrypt, must be at least 12 characters with letters and a digit or
+symbol, and an account is locked for 15 minutes after 5 failed attempts. Signup
+needs the shared invite code in `SIGNUP_INVITE_CODE`; without it signup is
+disabled. Accounts live in `users.sqlite3` next to `REVIEW_DB` (override with
+`AUTH_DB`), separate from review data, so deleting the review database keeps
+accounts. Change a password from the **Account** page and sign out from the
+sidebar. Set `LOCAL_AUTH=false` to turn local accounts off.
+
+```sh
+SIGNUP_INVITE_CODE=choose-a-secret make app
+```
+
+**Single sign-on** uses Streamlit's OpenID Connect support (Microsoft Entra ID,
+Keycloak, Okta and similar). It appears when an `[auth]` section exists in
+`.streamlit/secrets.toml` (never commit this file):
+
+```toml
+[auth]
+redirect_uri = "https://pixl-validate.example.org/oauth2callback"
+cookie_secret = "a-long-random-string"
+client_id = "..."
+client_secret = "..."
+server_metadata_url = "https://login.microsoftonline.com/<tenant-id>/v2.0/.well-known/openid-configuration"
+```
+
+Restrict who may review with `OIDC_ALLOWED_DOMAINS` (for example `nhs.net`) or
+`OIDC_ALLOWED_EMAILS`, both comma-separated; if neither is set, anyone your
+identity provider authenticates is allowed. Single sign-on has not been tested
+against a real provider yet, and HTTPS is required outside localhost.
+
 ### Running with Docker Compose and FTPS
 
 `compose.yaml` starts the app together with a local FTPS server
@@ -177,13 +214,17 @@ uses implicit FTPS (TLS from the first byte; not SFTP). Uploaded files go to
 the named volume `ftps-uploads`, which the app mounts read-only at `/data/ftps`
 through `DICOM_MOUNTS`.
 
+Create a `.env` file first (it is git-ignored); Compose refuses to start without
+`SIGNUP_INVITE_CODE`, which users enter to sign up:
+
 ```sh
+echo 'SIGNUP_INVITE_CODE=choose-a-secret' > .env
 docker compose up --build
 ```
 
 The image includes the five pydicom samples, so **Included examples** works
 immediately (the build downloads any that pydicom does not bundle). Open
-`http://localhost:8501`, log in, then upload with any FTPS client using
+`http://localhost:8501`, sign up with the invite code, then upload with any FTPS client using
 implicit TLS: host `localhost`, port `20021`, user `pixl_user`, password
 `longpassword`, passive mode, passive ports `21100-21110`. Accept the
 self-signed certificate (regenerated on each container start). The uploaded
@@ -192,7 +233,8 @@ self-signed certificate (regenerated on each container start). The uploaded
 
 Set `FTP_USER_NAME`, `FTP_USER_PASSWORD`, `FTP_PORT` or `FTP_PASV_ADDRESS` in a
 `.env` file to override the defaults. Stopping with `docker compose down` keeps
-uploads and reviews; add `-v` to delete both volumes.
+uploads, reviews and accounts; add `-v` to delete all volumes. Compose commands
+need `SIGNUP_INVITE_CODE` set (in `.env` or exported) every time.
 
 This setup is for local development only: the default credentials are public
 and the certificate is self-signed. For a real deployment, supply your own
@@ -528,8 +570,9 @@ mkdocs serve
 - [ ] Containerise the app with a non-root runtime and external configuration.
 - [x] Store review decisions and original files in a local SQLite database.
 - [ ] Evaluate PostgreSQL and file export for the wider review workflow.
-- [ ] Add authentication, including SAML support; choose an identity provider
-      and integration approach.
+- [x] Add local accounts and OpenID Connect single sign-on.
+- [ ] Add SAML support if OpenID Connect is not sufficient; choose the
+      production identity provider.
 - [x] Provide a local Docker Compose FTPS server sharing uploads with the app.
 - [ ] Explore optional FTPS ingestion directly from PIXL.
 - [ ] Preserve reusable core logic for a possible future Django migration.
