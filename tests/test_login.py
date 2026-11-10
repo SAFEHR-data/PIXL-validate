@@ -55,6 +55,7 @@ def test_signup_creates_account_and_signs_in() -> None:
     assert not app.exception
     assert app.session_state["validator"] == "newuser"
     assert app.session_state["auth_method"] == "local"
+    assert app.success[0].value == "Account created. Signed in as newuser."
     assert auth.authenticate(auth.auth_database(), "newuser", "a long pass 123")
 
 
@@ -100,6 +101,7 @@ def test_logout_returns_to_login() -> None:
     app.sidebar.button[0].click().run()
     assert "authenticated" not in app.session_state
     assert len(app.text_input) >= 2  # noqa: PLR2004 - Login fields are back.
+    assert app.info[0].value == "You have been signed out."
 
 
 def test_change_password_from_account_page() -> None:
@@ -146,6 +148,7 @@ def test_single_sign_on_allowed_user(monkeypatch: pytest.MonkeyPatch) -> None:
     app = fresh_app()
     assert app.session_state["validator"] == "doctor@nhs.net"
     assert app.session_state["auth_method"] == "oidc"
+    assert app.success[0].value == "Signed in as doctor@nhs.net."
     app.switch_page("pages/account.py").run()
     assert "managed by your single sign-on" in app.info[0].value
 

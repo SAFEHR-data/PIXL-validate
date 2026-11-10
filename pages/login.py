@@ -7,12 +7,19 @@ import sqlite3
 import streamlit as st
 
 from pixl_validate import auth
-from pixl_validate.session import oidc_configured, start_session
+from pixl_validate.session import (
+    oidc_configured,
+    set_flash,
+    show_flash,
+    start_session,
+)
 
 if st.session_state.get("authenticated"):
+    set_flash("You are already signed in.", level="info")
     st.switch_page("pages/setup.py")
 
 st.title("PIXL Validate")
+show_flash()
 sso = oidc_configured()
 local = auth.local_auth_enabled()
 if not sso and not local:
@@ -28,6 +35,7 @@ if sso:
             os.environ.get("OIDC_ALLOWED_EMAILS", ""),
         ):
             start_session(sso_email, "oidc")
+            set_flash(f"Signed in as {sso_email}.")
             st.switch_page("pages/setup.py")
         st.error(f"{sso_email or 'This account'} is not authorised to use this app.")
         st.button("Sign in with a different account", on_click=st.logout)
@@ -52,6 +60,7 @@ if local:
                 st.error("Login is unavailable.")
         else:
             start_session(name, "local")
+            set_flash(f"Signed in as {name}.")
             st.switch_page("pages/setup.py")
     with signup_tab:
         if not auth.signup_invite_code():
@@ -88,4 +97,5 @@ if local:
                     st.error("Signup is unavailable.")
                 else:
                     start_session(name, "local")
+                    set_flash(f"Account created. Signed in as {name}.")
                     st.switch_page("pages/setup.py")

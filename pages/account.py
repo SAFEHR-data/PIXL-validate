@@ -6,11 +6,14 @@ import sqlite3
 import streamlit as st
 
 from pixl_validate import auth
+from pixl_validate.session import set_flash, show_flash
 
 if not st.session_state.get("authenticated"):
+    set_flash("Please sign in to continue.", level="info")
     st.switch_page("pages/login.py")
 
 st.title("Account")
+show_flash()
 st.write(f"Signed in as **{st.session_state['validator']}**.")
 if st.session_state.get("auth_method") != "local":
     st.info("Your password is managed by your single sign-on provider.")

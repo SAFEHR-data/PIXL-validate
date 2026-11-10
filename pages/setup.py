@@ -9,11 +9,14 @@ import streamlit as st
 
 from pixl_validate.data_source import select_source
 from pixl_validate.folders import folder_use_case, save_folder_use_case
+from pixl_validate.session import set_flash, show_flash
 
 if not st.session_state.get("authenticated"):
+    set_flash("Please sign in to continue.", level="info")
     st.switch_page("pages/login.py")
 
 st.title("PIXL Validate setup")
+show_flash()
 directory = select_source()
 if directory is None:
     st.stop()
@@ -49,6 +52,7 @@ if submitted:
         else:
             st.session_state["use_case"] = use_case
             st.session_state["directory"] = str(directory)
+            set_flash(f"Review started for {use_case}.")
             st.switch_page("pages/review.py")
     else:
         st.error("A use case is required to start reviewing.")

@@ -1,6 +1,8 @@
 # Copyright (c) 2026 SAFEHR Data
 """Track the signed-in reviewer for local and single sign-on accounts."""
 
+from typing import Literal
+
 import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
 
@@ -20,9 +22,28 @@ def start_session(validator: str, method: str) -> None:
     st.session_state["auth_method"] = method
 
 
+def set_flash(message: str, level: Literal["info", "success"] = "success") -> None:
+    """Queue a one-time message to show after the next page transition."""
+    if "flash_message" not in st.session_state:
+        st.session_state["flash_message"] = message
+        st.session_state["flash_level"] = level
+
+
+def show_flash() -> None:
+    """Display and clear a queued page-transition message."""
+    message = st.session_state.pop("flash_message", None)
+    level = st.session_state.pop("flash_level", "success")
+    if message:
+        if level == "info":
+            st.info(message)
+        else:
+            st.success(message)
+
+
 def sign_out() -> None:
     """Forget the reviewer and end any single sign-on session."""
     method = st.session_state.get("auth_method")
     st.session_state.clear()
+    set_flash("You have been signed out.", level="info")
     if method == "oidc":
         st.logout()

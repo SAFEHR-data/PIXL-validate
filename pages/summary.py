@@ -11,14 +11,17 @@ from pathlib import Path
 import streamlit as st
 
 from pixl_validate.reviews import review_history
+from pixl_validate.session import set_flash, show_flash
 
 
 def main() -> None:
     """Filter review history and calculate statistics for the displayed decisions."""
     if not st.session_state.get("authenticated"):
+        set_flash("Please sign in to continue.", level="info")
         st.switch_page("pages/login.py")
         return
     st.title("Review summary")
+    show_flash()
     st.caption(
         "Statistics count saved decisions, including repeat reviews. "
         "All statistics and tables follow the filters below.",
