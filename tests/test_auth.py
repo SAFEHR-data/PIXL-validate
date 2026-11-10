@@ -9,7 +9,7 @@ import pytest
 
 from pixl_validate import auth
 
-PASSWORD = "correct horse 42"
+PASSWORD = "correct horse 42"  # noqa: S105
 INVITE = "letmein"
 
 
