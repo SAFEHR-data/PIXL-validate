@@ -150,6 +150,19 @@ def test_single_sign_on_allowed_user(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "managed by your single sign-on" in app.info[0].value
 
 
+def test_single_sign_on_works_when_local_auth_is_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """SSO remains available when local accounts are disabled."""
+    single_sign_on(monkeypatch, "doctor@nhs.net")
+    monkeypatch.setenv("LOCAL_AUTH", "false")
+    monkeypatch.setenv("OIDC_ALLOWED_EMAILS", "doctor@nhs.net")
+    app = fresh_app()
+    assert app.session_state["validator"] == "doctor@nhs.net"
+    assert app.session_state["auth_method"] == "oidc"
+    assert "Password" not in {field.label for field in app.text_input}
+
+
 def test_single_sign_on_rejects_unlisted_user(monkeypatch: pytest.MonkeyPatch) -> None:
     """An identity outside the allow-list is told it is not authorised."""
     single_sign_on(monkeypatch, "someone@other.org")

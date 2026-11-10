@@ -203,8 +203,47 @@ server_metadata_url = "https://login.microsoftonline.com/<tenant-id>/v2.0/.well-
 
 Restrict who may review with `OIDC_ALLOWED_DOMAINS` (for example `nhs.net`) or
 `OIDC_ALLOWED_EMAILS`, both comma-separated; if neither is set, anyone your
-identity provider authenticates is allowed. Single sign-on has not been tested
-against a real provider yet, and HTTPS is required outside localhost.
+identity provider authenticates is allowed. Use a strict allow-list for
+production. The automated tests mock the identity provider; use the following
+procedure to validate a real provider. HTTPS is required outside localhost.
+
+#### Testing with Microsoft Entra ID
+
+Use a non-production Entra tenant and a test account. The person configuring
+the test needs permission to register an application in that tenant and to
+create a client secret. Run the app at an HTTPS URL you control; for local
+development, use an HTTPS-enabled test deployment rather than exposing a
+development server directly.
+
+1. In the Entra admin center, register a test application for the appropriate
+   tenant and add a **Web** redirect URI exactly matching the app's public URL
+   plus `/oauth2callback` (for example,
+   `https://pixl-validate-test.example.org/oauth2callback`).
+2. Create a client secret for the test application. Configure
+   `.streamlit/secrets.toml` on the test host with the tenant-specific
+   OpenID Connect discovery URL, application ID, client secret, exact redirect
+   URI, and a strong random `cookie_secret`, following the example above. Keep
+   this file out of source control; prefer the host's secret manager, and do
+   not put credentials in command history, logs, screenshots, or issue reports.
+3. Configure `LOCAL_AUTH=false` and set `OIDC_ALLOWED_EMAILS` to the exact
+   address of the test user. Confirm the identity provider supplies an `email`
+   claim, since the app uses that claim as the reviewer identity.
+4. Open the public app URL and choose **Sign in with single sign-on**. Complete
+   the Entra sign-in and verify the app opens as the allow-listed email. Visit
+   the **Account** page to confirm that the password is provider-managed.
+5. Sign out and confirm the provider logout returns the app to its login page.
+   Then sign in with a separate test account not on the allow-list and confirm
+   access is denied. Do not use clinical or production data for this check.
+6. Record the test date, app version/commit, non-sensitive outcome, and any
+   issues in the relevant change or deployment record. Never include tokens,
+   secrets, or unnecessary tenant/user identifiers.
+7. Revoke the test client secret and remove temporary test registrations and
+   accounts when validation is complete.
+
+If sign-in fails, first check that the registered and configured redirect URIs
+match exactly, the discovery URL is for the intended tenant, the test
+application secret is current, the deployment is reachable over HTTPS, and the
+returned identity includes an `email` claim.
 
 ### Running with Docker Compose and FTPS
 
