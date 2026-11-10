@@ -135,16 +135,19 @@ uv pip install -e .
 
 ### Running Locally
 
-Populate the file list with pydicom samples and launch the dashboard:
+From the repository root, install the development dependencies, populate the
+included sample files, and start the dashboard:
 
 ```sh
+make sync
 make download-samples
-make app
+SIGNUP_INVITE_CODE=choose-a-secret make app
 ```
 
-Open the local URL printed by Streamlit (normally `http://localhost:8501`).
-See [Authentication](#authentication) to create an account or configure single
-sign-on; the signed-in username or email is recorded as the validator.
+`make sync` requires Python 3.14 or later and [uv](https://docs.astral.sh/uv/).
+Open `http://localhost:8501`, then sign up with the invite code you chose.
+See [Authentication](#authentication) to configure single sign-on instead; the
+signed-in username or email is recorded as the validator.
 Choose a source on the **Setup** page:
 
 - **Upload a folder** opens your system's folder-selection dialog. Select a local
@@ -247,6 +250,9 @@ returned identity includes an `email` claim.
 
 ### Running with Docker Compose and FTPS
 
+Install Docker Engine or Docker Desktop with the Docker Compose plugin, then run
+these commands from the repository root:
+
 `compose.yaml` starts the app together with a local FTPS server
 ([vsftpd](https://security.appspot.com/vsftpd.html)). Like PIXL's test server it
 uses implicit FTPS (TLS from the first byte; not SFTP). Uploaded files go to
@@ -263,17 +269,19 @@ docker compose up --build
 
 The image includes the five pydicom samples, so **Included examples** works
 immediately (the build downloads any that pydicom does not bundle). Open
-`http://localhost:8501`, sign up with the invite code, then upload with any FTPS client using
-implicit TLS: host `localhost`, port `20021`, user `pixl_user`, password
-`longpassword`, passive mode, passive ports `21100-21110`. Accept the
-self-signed certificate (regenerated on each container start). The uploaded
-`.dcm` files, including subfolders, appear under **Mounted folders** on the
-**Setup** page after you reload the page.
+`http://localhost:8501` and sign up with the invite code. To send files to the
+app, upload with any FTPS client using implicit TLS: host `localhost`, port
+`20021`, user `pixl_user`, password `longpassword`, passive mode, passive ports
+`21100-21110`. Accept the self-signed certificate (regenerated on each
+container start). The uploaded `.dcm` files, including subfolders, appear under
+**Mounted folders** on the **Setup** page after you reload the page.
 
 Set `FTP_USER_NAME`, `FTP_USER_PASSWORD`, `FTP_PORT` or `FTP_PASV_ADDRESS` in a
-`.env` file to override the defaults. Stopping with `docker compose down` keeps
-uploads, reviews and accounts; add `-v` to delete all volumes. Compose commands
-need `SIGNUP_INVITE_CODE` set (in `.env` or exported) every time.
+`.env` file to override the defaults. Start in the background with
+`docker compose up --build -d`. Stop with `docker compose down`; this keeps
+uploads, reviews, and accounts. Add `-v` to `docker compose down` to delete all
+volumes. Compose commands need `SIGNUP_INVITE_CODE` set (in `.env` or exported)
+every time.
 
 This setup is for local development only: the default credentials are public
 and the certificate is self-signed. For a real deployment, supply your own
