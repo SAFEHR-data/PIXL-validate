@@ -139,10 +139,21 @@ uv pip install -e .
 From the repository root, install the development dependencies, populate the
 included sample files, and start the dashboard:
 
+In Bash (Linux/macOS):
+
 ```sh
 make sync
 make download-samples
 SIGNUP_INVITE_CODE=choose-a-secret make app
+```
+
+In PowerShell (Windows):
+
+```powershell
+make sync
+make download-samples
+$env:SIGNUP_INVITE_CODE = "choose-a-secret"
+make app
 ```
 
 `make sync` requires Python 3.14 or later and [uv](https://docs.astral.sh/uv/).
@@ -188,8 +199,17 @@ disabled. Accounts live in `users.sqlite3` next to `REVIEW_DB` (override with
 accounts. Change a password from the **Account** page and sign out from the
 sidebar.
 
+In Bash:
+
 ```sh
 SIGNUP_INVITE_CODE=choose-a-secret make app
+```
+
+In PowerShell:
+
+```powershell
+$env:SIGNUP_INVITE_CODE = "choose-a-secret"
+make app
 ```
 
 **Single sign-on** is not currently intended for deployment. Its existing
