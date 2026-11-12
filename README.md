@@ -33,7 +33,8 @@ DICOM preprocessing, Matplotlib previews, and a basic Streamlit review page
 are implemented. Reviewers enter their name, select a local DICOM file, inspect
 its first and last frames and metadata, and accept or reject it with optional
 notes. SQLite stores each decision and a copy of the reviewed file.
-Reviewers sign in with a local account or single sign-on (OpenID Connect).
+Reviewers sign in with a local account. Single sign-on (OpenID Connect) is
+retained for future use but disabled by default.
 Container deployment is available through Docker Compose.
 
 Metadata currently hides binary payloads and summarizes nested sequences by
@@ -89,9 +90,9 @@ separate responsibilities.
 Decision recording uses a small, framework-independent SQLite function so
 PostgreSQL storage or file export can be introduced without rewriting the
 review page.
-Authentication protects the review application and its data. Local accounts
-and OpenID Connect single sign-on are supported; SAML is not, and the
-production identity provider (likely Microsoft Entra ID) is undecided.
+Authentication protects the review application and its data using local
+accounts. OpenID Connect single sign-on is retained but not currently in use;
+SAML is not supported, and the production identity provider is undecided.
 
 Package the application in a Docker image with a non-root runtime. Supply
 configuration and secrets at runtime rather than embedding them in the image.
@@ -146,8 +147,8 @@ SIGNUP_INVITE_CODE=choose-a-secret make app
 
 `make sync` requires Python 3.14 or later and [uv](https://docs.astral.sh/uv/).
 Open `http://localhost:8501`, then sign up with the invite code you chose.
-See [Authentication](#authentication) to configure single sign-on instead; the
-signed-in username or email is recorded as the validator.
+See [Authentication](#authentication) for account configuration. The signed-in
+username is recorded as the validator.
 Choose a source on the **Setup** page:
 
 - **Upload a folder** opens your system's folder-selection dialog. Select a local
@@ -175,8 +176,8 @@ Mount the source data read-only and persist the review database separately.
 
 ### Authentication
 
-The **Login** page supports two methods, and the signed-in username (local
-account) or email (single sign-on) is stored as the validator on each decision.
+The **Login** page uses local accounts. The signed-in username is stored as the
+validator on each decision.
 
 **Local accounts** (on by default) use a username and password. Passwords are
 hashed with scrypt, must be at least 12 characters with letters and a digit or
@@ -185,15 +186,21 @@ needs the shared invite code in `SIGNUP_INVITE_CODE`; without it signup is
 disabled. Accounts live in `users.sqlite3` next to `REVIEW_DB` (override with
 `AUTH_DB`), separate from review data, so deleting the review database keeps
 accounts. Change a password from the **Account** page and sign out from the
-sidebar. Set `LOCAL_AUTH=false` to turn local accounts off.
+sidebar.
 
 ```sh
 SIGNUP_INVITE_CODE=choose-a-secret make app
 ```
 
-**Single sign-on** uses Streamlit's OpenID Connect support (Microsoft Entra ID,
-Keycloak, Okta and similar). It appears when an `[auth]` section exists in
-`.streamlit/secrets.toml` (never commit this file):
+**Single sign-on** is not currently intended for deployment. Its existing
+Streamlit OpenID Connect integration is retained for future evaluation and is
+disabled by default, even if provider secrets exist. Setting `ENABLE_SSO=true`
+explicitly enables it for testing when an `[auth]` section exists in
+`.streamlit/secrets.toml` (never commit this file). Restart the app after changing
+the setting. Existing SSO sessions cannot access the app while it is disabled.
+
+The integration supports providers such as Microsoft Entra ID, Keycloak and
+Okta:
 
 ```toml
 [auth]
@@ -228,7 +235,8 @@ development server directly.
    URI, and a strong random `cookie_secret`, following the example above. Keep
    this file out of source control; prefer the host's secret manager, and do
    not put credentials in command history, logs, screenshots, or issue reports.
-3. Configure `LOCAL_AUTH=false` and set `OIDC_ALLOWED_EMAILS` to the exact
+3. Configure `ENABLE_SSO=true` and `LOCAL_AUTH=false`, and set
+   `OIDC_ALLOWED_EMAILS` to the exact
    address of the test user. Confirm the identity provider supplies an `email`
    claim, since the app uses that claim as the reviewer identity.
 4. Open the public app URL and choose **Sign in with single sign-on**. Complete
@@ -617,7 +625,7 @@ mkdocs serve
 - [ ] Containerise the app with a non-root runtime and external configuration.
 - [x] Store review decisions and original files in a local SQLite database.
 - [ ] Evaluate PostgreSQL and file export for the wider review workflow.
-- [x] Add local accounts and OpenID Connect single sign-on.
+- [x] Add local accounts; retain OpenID Connect single sign-on disabled by default.
 - [ ] Add SAML support if OpenID Connect is not sufficient; choose the
       production identity provider.
 - [x] Provide a local Docker Compose FTPS server sharing uploads with the app.

@@ -3,9 +3,14 @@
 
 import streamlit as st
 
-from pixl_validate.session import sign_out
+from pixl_validate.session import set_flash, sign_out, sso_enabled
 
 st.set_page_config(page_title="PIXL Validate", layout="wide")
+if st.session_state.get("auth_method") == "oidc" and not sso_enabled():
+    st.session_state.clear()
+    set_flash(
+        "Single sign-on is disabled. Please sign in with a local account.", "info"
+    )
 if st.session_state.get("authenticated"):
     with st.sidebar:
         st.caption(f"Signed in as {st.session_state['validator']}")

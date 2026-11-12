@@ -135,6 +135,7 @@ class FakeLogout:
 
 def single_sign_on(monkeypatch: pytest.MonkeyPatch, email: str) -> None:
     """Pretend an OIDC provider is configured and has authenticated a user."""
+    monkeypatch.setenv("ENABLE_SSO", "true")
     monkeypatch.setattr("pixl_validate.session.oidc_configured", lambda: True)
     monkeypatch.setattr(
         st, "user", {"is_logged_in": True, "email": email}, raising=False
@@ -179,6 +180,7 @@ def test_single_sign_on_logout_ends_provider_session(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Logging out of an SSO session also calls Streamlit's logout."""
+    monkeypatch.setenv("ENABLE_SSO", "true")
     monkeypatch.setattr(st, "logout", lambda: setattr(FakeLogout, "called", True))
     app = signed_in_app("doctor@nhs.net", "oidc")
     app.sidebar.button[0].click().run()
@@ -187,6 +189,7 @@ def test_single_sign_on_logout_ends_provider_session(
 
 def test_single_sign_on_button_when_signed_out(monkeypatch: pytest.MonkeyPatch) -> None:
     """Signed-out visitors see the SSO button alongside local login."""
+    monkeypatch.setenv("ENABLE_SSO", "true")
     monkeypatch.setattr("pixl_validate.session.oidc_configured", lambda: True)
     monkeypatch.setattr(st, "user", {"is_logged_in": False}, raising=False)
     app = fresh_app()
@@ -197,7 +200,34 @@ def test_oidc_not_configured_without_secrets(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A missing secrets file means no single sign-on rather than an error."""
+    monkeypatch.setenv("ENABLE_SSO", "true")
     monkeypatch.chdir(tmp_path)
     app = fresh_app()
     assert not app.exception
+    assert app.button[0].label == "Log in"
+
+
+@pytest.mark.parametrize("setting", [None, "false", "invalid"])
+def test_sso_disabled_even_with_authenticated_provider(
+    monkeypatch: pytest.MonkeyPatch, setting: str | None
+) -> None:
+    """Provider configuration and an existing provider login cannot enable SSO."""
+    single_sign_on(monkeypatch, "doctor@nhs.net")
+    if setting is None:
+        monkeypatch.delenv("ENABLE_SSO")
+    else:
+        monkeypatch.setenv("ENABLE_SSO", setting)
+    app = fresh_app()
+    assert "authenticated" not in app.session_state
+    assert app.button[0].label == "Log in"
+    assert not any(
+        button.label == "Sign in with single sign-on" for button in app.button
+    )
+
+
+def test_disabled_sso_invalidates_existing_session() -> None:
+    """A previously authenticated OIDC session cannot access the app when disabled."""
+    app = signed_in_app("doctor@nhs.net", "oidc")
+    assert "authenticated" not in app.session_state
+    assert "Single sign-on is disabled" in app.info[0].value
     assert app.button[0].label == "Log in"

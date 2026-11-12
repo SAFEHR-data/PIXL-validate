@@ -11,6 +11,7 @@ from pixl_validate.session import (
     oidc_configured,
     set_flash,
     show_flash,
+    sso_enabled,
     start_session,
 )
 
@@ -20,7 +21,7 @@ if st.session_state.get("authenticated"):
 
 st.title("PIXL Validate")
 show_flash()
-sso = oidc_configured()
+sso = sso_enabled() and oidc_configured()
 local = auth.local_auth_enabled()
 if not sso and not local:
     st.error("No sign-in method is configured. Contact an administrator.")

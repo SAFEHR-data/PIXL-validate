@@ -1,10 +1,21 @@
 # Copyright (c) 2026 SAFEHR Data
 """Track the signed-in reviewer for local and single sign-on accounts."""
 
+import os
 from typing import Literal
 
 import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
+
+
+def sso_enabled() -> bool:
+    """Enable the retained single sign-on integration only by explicit opt-in."""
+    return os.environ.get("ENABLE_SSO", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
 
 
 def oidc_configured() -> bool:
