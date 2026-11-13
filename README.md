@@ -139,10 +139,21 @@ uv pip install -e .
 From the repository root, install the development dependencies, populate the
 included sample files, and start the dashboard:
 
+In Bash (Linux/macOS):
+
 ```sh
 make sync
 make download-samples
 uv run --locked python -m pixl_validate.create_user
+make app
+```
+
+In PowerShell (Windows):
+
+```powershell
+make sync
+make download-samples
+$env:SIGNUP_INVITE_CODE = "choose-a-secret"
 make app
 ```
 
@@ -204,8 +215,17 @@ administrators should have access to the account database and this command.
 
 To enable optional self-service signup, set an invite code when starting the app:
 
+In Bash:
+
 ```sh
 SIGNUP_INVITE_CODE=choose-a-secret make app
+```
+
+In PowerShell:
+
+```powershell
+$env:SIGNUP_INVITE_CODE = "choose-a-secret"
+make app
 ```
 
 **Single sign-on** is not currently intended for deployment. Its existing
