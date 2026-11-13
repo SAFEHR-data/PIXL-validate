@@ -155,3 +155,63 @@ def test_module_entrypoint_rejects_noninteractive_input(
     with pytest.raises(SystemExit) as exc:
         runpy.run_path(create_user.__file__, run_name="__main__")
     assert exc.value.code == 1
+
+
+def test_ensure_admin_creates_first_administrator(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Startup prompts for an administrator when the database is empty."""
+    monkeypatch.setattr(sys, "argv", ["create_user", "--ensure-admin"])
+    provide_details(monkeypatch, username="", email="admin@example.org")
+    assert create_user.main() == 0
+    assert "No administrator exists" in capsys.readouterr().out
+    assert auth.authenticate(auth.admin_database(), "admin", PASSWORD) == "admin"
+
+
+def test_ensure_admin_prompts_when_database_has_no_accounts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An existing but empty administrator database still needs setup."""
+    assert auth.list_users(auth.admin_database()) == []
+    monkeypatch.setattr(sys, "argv", ["create_user", "--ensure-admin"])
+    provide_details(monkeypatch, username="", email="admin@example.org")
+    assert create_user.main() == 0
+    assert auth.authenticate(auth.admin_database(), "admin", PASSWORD) == "admin"
+
+
+def test_ensure_admin_skips_existing_account(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Existing administrators allow noninteractive startup without prompts."""
+    auth.provision_user(
+        auth.admin_database(),
+        username="admin",
+        email="admin@example.org",
+        password=PASSWORD,
+    )
+    monkeypatch.setattr(sys, "argv", ["create_user", "--ensure-admin"])
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+    monkeypatch.setattr("builtins.input", Mock(side_effect=AssertionError))
+    assert create_user.main() == 0
+    assert auth.authenticate(auth.admin_database(), "admin", PASSWORD) == "admin"
+
+
+def test_ensure_admin_requires_interactive_terminal(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Startup fails clearly if an administrator is missing and cannot be prompted."""
+    monkeypatch.setattr(sys, "argv", ["create_user", "--ensure-admin"])
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+    assert create_user.main() == 1
+    assert "interactive terminal" in capsys.readouterr().err
+    assert not auth.admin_database().exists()
+
+
+def test_ensure_admin_reports_database_errors(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An invalid administrator database configuration must not start the app."""
+    monkeypatch.setattr(sys, "argv", ["create_user", "--ensure-admin"])
+    monkeypatch.setenv("ADMIN_DB", str(auth.auth_database()))
+    assert create_user.main() == 1
+    assert "Could not check administrator accounts" in capsys.readouterr().err

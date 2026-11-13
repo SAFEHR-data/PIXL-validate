@@ -15,7 +15,7 @@ if not st.session_state.get("authenticated"):
 st.title("Account")
 show_flash()
 st.write(f"Signed in as **{st.session_state['validator']}**.")
-if st.session_state.get("auth_method") != "local":
+if st.session_state.get("auth_method") not in {"local", "admin"}:
     st.info("Your password is managed by your single sign-on provider.")
     st.stop()
 
@@ -30,11 +30,24 @@ if submitted:
             msg = "Passwords do not match."
             raise auth.AuthError(msg)  # noqa: TRY301 - Shown with other errors.
         auth.change_password(
-            auth.auth_database(), st.session_state["validator"], current, new
+            auth.admin_database()
+            if st.session_state["auth_method"] == "admin"
+            else auth.auth_database(),
+            st.session_state["validator"],
+            current,
+            new,
         )
     except auth.AuthError as exc:
         st.error(str(exc))
     except sqlite3.Error:
         st.error("Password change is unavailable.")
     else:
+        database = (
+            auth.admin_database()
+            if st.session_state["auth_method"] == "admin"
+            else auth.auth_database()
+        )
+        st.session_state["account_marker"] = auth.account_marker(
+            database, st.session_state["validator"]
+        )
         st.success("Password changed.")

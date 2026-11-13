@@ -144,7 +144,6 @@ In Bash (Linux/macOS):
 ```sh
 make sync
 make download-samples
-uv run --locked python -m pixl_validate.create_user
 make app
 ```
 
@@ -153,12 +152,13 @@ In PowerShell (Windows):
 ```powershell
 make sync
 make download-samples
-$env:SIGNUP_INVITE_CODE = "choose-a-secret"
 make app
 ```
 
 `make sync` requires Python 3.14 or later and [uv](https://docs.astral.sh/uv/).
-Create the account when prompted, then open `http://localhost:8501` and log in.
+If no administrator exists, `make app` prompts you to create one in the terminal
+before starting the app. Create the account when prompted, then open
+`http://localhost:8501`. Use **Admin login** and **Manage users** to add reviewers.
 See [Authentication](#authentication) for account configuration. The signed-in
 username is recorded as the validator.
 Choose a source on the **Setup** page:
@@ -200,18 +200,28 @@ disabled and an administrator must create accounts. Accounts live in
 review data, so deleting the review database keeps accounts. Change a password
 from the **Account** page and sign out from the sidebar.
 
-To create an account from the repository root, run the following command in an
-interactive terminal and enter the username, email and password when prompted:
+`make app` checks the administrator database and, if it is empty, asks for the
+first administrator's username, email and password in an interactive terminal
+before launching Streamlit. The username defaults to `admin`. Subsequent starts
+do not prompt. To create an administrator manually, run:
 
 ```sh
-uv run --locked python -m pixl_validate.create_user
+uv run --locked python -m pixl_validate.create_user --admin
 ```
 
-By default, this writes to `outputs/users.sqlite3`. Set `AUTH_DB` or `REVIEW_DB`
-to the same values used to start the app if you use a different location. The
+The automatic check applies to `make app`; Docker Compose and direct Streamlit
+launches still require manual administrator provisioning.
+
+Administrators are stored separately in `outputs/admins.sqlite3` by default.
+Set `ADMIN_DB` to override that location; it must differ from `AUTH_DB`. Set
+`AUTH_DB` or `REVIEW_DB` to the same values used to start the app if you use a
+different location. The
 password is not echoed; do not put it in shell arguments, history, or logs.
 Share credentials securely and have users change their passwords. Only trusted
 administrators should have access to the account database and this command.
+There is no shared default password: the administrator chooses one at setup.
+Sign in via **Admin login** and use **Manage users** to create or delete
+reviewer accounts. Deleted users lose access on their next app interaction.
 
 To enable optional self-service signup, set an invite code when starting the app:
 
@@ -307,12 +317,12 @@ Start the services in the background:
 
 ```sh
 docker compose up --build -d
-docker compose exec app python -m pixl_validate.create_user
+docker compose exec app python -m pixl_validate.create_user --admin
 ```
 
-The second command requires an interactive terminal and creates an account in
-the app's persistent volume, at `/var/lib/pixl/users.sqlite3` by default.
-Run it again to add more users. To enable optional self-service signup instead,
+The second command requires an interactive terminal and creates an administrator
+in the app's persistent volume, at `/var/lib/pixl/admins.sqlite3` by default.
+Sign in via **Admin login** to manage reviewers in the app. To enable optional self-service signup instead,
 set `SIGNUP_INVITE_CODE` in a git-ignored `.env` file before starting Compose.
 
 The image includes the five pydicom samples, so **Included examples** works

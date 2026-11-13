@@ -53,14 +53,14 @@ if local:
     if submitted:
         try:
             name = auth.authenticate(database, username, password)
+            start_session(name, "local")
         except auth.AuthError as exc:
             with login_tab:
                 st.error(str(exc))
-        except sqlite3.Error:
+        except sqlite3.Error, OSError:
             with login_tab:
                 st.error("Login is unavailable.")
         else:
-            start_session(name, "local")
             set_flash(f"Signed in as {name}.")
             st.switch_page("pages/setup.py")
     with signup_tab:
@@ -92,11 +92,11 @@ if local:
                         invite_code=invite,
                         expected_invite_code=auth.signup_invite_code(),
                     )
+                    start_session(name, "local")
                 except auth.AuthError as exc:
                     st.error(str(exc))
-                except sqlite3.Error:
+                except sqlite3.Error, OSError:
                     st.error("Signup is unavailable.")
                 else:
-                    start_session(name, "local")
                     set_flash(f"Account created. Signed in as {name}.")
                     st.switch_page("pages/setup.py")

@@ -50,6 +50,18 @@ def auth_database() -> Path:
     return review_db.parent / "users.sqlite3"
 
 
+def admin_database() -> Path:
+    """Locate the administrator database separately from reviewer accounts."""
+    configured = os.environ.get("ADMIN_DB")
+    database = (
+        Path(configured) if configured else auth_database().parent / "admins.sqlite3"
+    )
+    if database.resolve() == auth_database().resolve():
+        msg = "ADMIN_DB must be separate from AUTH_DB."
+        raise AuthError(msg)
+    return database
+
+
 def signup_invite_code() -> str:
     """Return the configured invite code; an empty value disables signup."""
     return os.environ.get("SIGNUP_INVITE_CODE", "")
@@ -177,6 +189,34 @@ def provision_user(database: Path, *, username: str, email: str, password: str) 
         msg = "That username or email is already registered."
         raise AuthError(msg) from exc
     return username
+
+
+def account_marker(database: Path, username: str) -> str | None:
+    """Return the account's password hash as a session revocation marker."""
+    if not database.exists():
+        return None
+    with closing(_connect(database)) as connection:
+        row = connection.execute(
+            "SELECT password_hash FROM users WHERE username = ?", (username,)
+        ).fetchone()
+    return row[0] if row else None
+
+
+def list_users(database: Path) -> list[tuple[str, str]]:
+    """List local reviewer accounts without exposing password hashes."""
+    with closing(_connect(database)) as connection:
+        return connection.execute(
+            "SELECT username, email FROM users ORDER BY username COLLATE NOCASE"
+        ).fetchall()
+
+
+def delete_user(database: Path, username: str) -> None:
+    """Delete one reviewer account, or report if it no longer exists."""
+    with closing(_connect(database)) as connection, connection:
+        result = connection.execute("DELETE FROM users WHERE username = ?", (username,))
+        if result.rowcount != 1:
+            msg = "That user no longer exists."
+            raise AuthError(msg)
 
 
 def authenticate(database: Path, username: str, password: str) -> str:

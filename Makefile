@@ -27,6 +27,7 @@ sync:
 	$(UV) sync --locked --group test
 
 app:
+	$(RUN) python -m pixl_validate.create_user --ensure-admin
 	$(RUN) streamlit run app.py $(ARGS)
 
 download-samples:

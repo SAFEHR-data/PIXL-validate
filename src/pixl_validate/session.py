@@ -7,6 +7,8 @@ from typing import Literal
 import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
 
+from pixl_validate import auth
+
 
 def sso_enabled() -> bool:
     """Enable the retained single sign-on integration only by explicit opt-in."""
@@ -28,6 +30,13 @@ def oidc_configured() -> bool:
 
 def start_session(validator: str, method: str) -> None:
     """Record who is reviewing; the validator name is stored with each decision."""
+    if method in {"local", "admin"}:
+        database = auth.admin_database() if method == "admin" else auth.auth_database()
+        marker = auth.account_marker(database, validator)
+        if marker is None:
+            msg = "Account no longer exists."
+            raise auth.AuthError(msg)
+        st.session_state["account_marker"] = marker
     st.session_state["authenticated"] = True
     st.session_state["validator"] = validator
     st.session_state["auth_method"] = method

@@ -22,6 +22,16 @@ def signed_in_app(validator: str, method: str) -> AppTest:
     app.session_state["authenticated"] = True
     app.session_state["validator"] = validator
     app.session_state["auth_method"] = method
+    if method == "local":
+        auth.provision_user(
+            auth.auth_database(),
+            username=validator,
+            email="validator@example.org",
+            password=PASSWORD,
+        )
+        app.session_state["account_marker"] = auth.account_marker(
+            auth.auth_database(), validator
+        )
     return app.run()
 
 
