@@ -153,6 +153,11 @@ def create_user(  # noqa: PLR0913
     if not hmac.compare_digest(invite_code.encode(), expected_invite_code.encode()):
         msg = "Invalid invite code."
         raise AuthError(msg)
+    return provision_user(database, username=username, email=email, password=password)
+
+
+def provision_user(database: Path, *, username: str, email: str, password: str) -> str:
+    """Create a local account from a trusted administrator context."""
     username = username.strip()
     email = email.strip()
     if not USERNAME_PATTERN.fullmatch(username):

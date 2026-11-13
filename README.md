@@ -142,11 +142,12 @@ included sample files, and start the dashboard:
 ```sh
 make sync
 make download-samples
-SIGNUP_INVITE_CODE=choose-a-secret make app
+uv run --locked python -m pixl_validate.create_user
+make app
 ```
 
 `make sync` requires Python 3.14 or later and [uv](https://docs.astral.sh/uv/).
-Open `http://localhost:8501`, then sign up with the invite code you chose.
+Create the account when prompted, then open `http://localhost:8501` and log in.
 See [Authentication](#authentication) for account configuration. The signed-in
 username is recorded as the validator.
 Choose a source on the **Setup** page:
@@ -182,11 +183,26 @@ validator on each decision.
 **Local accounts** (on by default) use a username and password. Passwords are
 hashed with scrypt, must be at least 12 characters with letters and a digit or
 symbol, and an account is locked for 15 minutes after 5 failed attempts. Signup
-needs the shared invite code in `SIGNUP_INVITE_CODE`; without it signup is
-disabled. Accounts live in `users.sqlite3` next to `REVIEW_DB` (override with
-`AUTH_DB`), separate from review data, so deleting the review database keeps
-accounts. Change a password from the **Account** page and sign out from the
-sidebar.
+needs the shared invite code in `SIGNUP_INVITE_CODE`; without it, signup is
+disabled and an administrator must create accounts. Accounts live in
+`users.sqlite3` next to `REVIEW_DB` (override with `AUTH_DB`), separate from
+review data, so deleting the review database keeps accounts. Change a password
+from the **Account** page and sign out from the sidebar.
+
+To create an account from the repository root, run the following command in an
+interactive terminal and enter the username, email and password when prompted:
+
+```sh
+uv run --locked python -m pixl_validate.create_user
+```
+
+By default, this writes to `outputs/users.sqlite3`. Set `AUTH_DB` or `REVIEW_DB`
+to the same values used to start the app if you use a different location. The
+password is not echoed; do not put it in shell arguments, history, or logs.
+Share credentials securely and have users change their passwords. Only trusted
+administrators should have access to the account database and this command.
+
+To enable optional self-service signup, set an invite code when starting the app:
 
 ```sh
 SIGNUP_INVITE_CODE=choose-a-secret make app
@@ -267,17 +283,21 @@ uses implicit FTPS (TLS from the first byte; not SFTP). Uploaded files go to
 the named volume `ftps-uploads`, which the app mounts read-only at `/data/ftps`
 through `DICOM_MOUNTS`.
 
-Create a `.env` file first (it is git-ignored); Compose refuses to start without
-`SIGNUP_INVITE_CODE`, which users enter to sign up:
+Start the services in the background:
 
 ```sh
-echo 'SIGNUP_INVITE_CODE=choose-a-secret' > .env
-docker compose up --build
+docker compose up --build -d
+docker compose exec app python -m pixl_validate.create_user
 ```
+
+The second command requires an interactive terminal and creates an account in
+the app's persistent volume, at `/var/lib/pixl/users.sqlite3` by default.
+Run it again to add more users. To enable optional self-service signup instead,
+set `SIGNUP_INVITE_CODE` in a git-ignored `.env` file before starting Compose.
 
 The image includes the five pydicom samples, so **Included examples** works
 immediately (the build downloads any that pydicom does not bundle). Open
-`http://localhost:8501` and sign up with the invite code. To send files to the
+`http://localhost:8501` and log in with the account you created. To send files to the
 app, upload with any FTPS client using implicit TLS: host `localhost`, port
 `20021`, user `pixl_user`, password `longpassword`, passive mode, passive ports
 `21100-21110`. Accept the self-signed certificate (regenerated on each
@@ -285,11 +305,9 @@ container start). The uploaded `.dcm` files, including subfolders, appear under
 **Mounted folders** on the **Setup** page after you reload the page.
 
 Set `FTP_USER_NAME`, `FTP_USER_PASSWORD`, `FTP_PORT` or `FTP_PASV_ADDRESS` in a
-`.env` file to override the defaults. Start in the background with
-`docker compose up --build -d`. Stop with `docker compose down`; this keeps
+`.env` file to override the defaults. Stop with `docker compose down`; this keeps
 uploads, reviews, and accounts. Add `-v` to `docker compose down` to delete all
-volumes. Compose commands need `SIGNUP_INVITE_CODE` set (in `.env` or exported)
-every time.
+volumes.
 
 This setup is for local development only: the default credentials are public
 and the certificate is self-signed. For a real deployment, supply your own
@@ -622,8 +640,9 @@ mkdocs serve
 - [x] Implement DICOM metadata extraction and series endpoint previews.
 - [x] Build a basic Streamlit file review page using the existing preprocessing.
 - [ ] Extend the page to group files by study and series.
-- [ ] Containerise the app with a non-root runtime and external configuration.
+- [x] Containerise the app with a non-root runtime and external configuration.
 - [x] Store review decisions and original files in a local SQLite database.
+- [x] Provide SQLite database and CSV review metadata downloads.
 - [ ] Evaluate PostgreSQL and file export for the wider review workflow.
 - [x] Add local accounts; retain OpenID Connect single sign-on disabled by default.
 - [ ] Add SAML support if OpenID Connect is not sufficient; choose the
