@@ -33,7 +33,9 @@ DICOM preprocessing, Matplotlib previews, and a basic Streamlit review page
 are implemented. Reviewers enter their name, select a local DICOM file, inspect
 its first and last frames and metadata, and accept or reject it with optional
 notes. SQLite stores each decision and a copy of the reviewed file.
-Authentication and container deployment are planned.
+Reviewers sign in with a local account. Single sign-on (OpenID Connect) is
+retained for future use but disabled by default.
+Container deployment is available through Docker Compose.
 
 Metadata currently hides binary payloads and summarizes nested sequences by
 item count rather than expanding their contents. Image previews show decoded
@@ -88,8 +90,9 @@ separate responsibilities.
 Decision recording uses a small, framework-independent SQLite function so
 PostgreSQL storage or file export can be introduced without rewriting the
 review page.
-Authentication will protect the review application and its data, with future
-support for SAML. The identity provider and integration approach are undecided.
+Authentication protects the review application and its data using local
+accounts. OpenID Connect single sign-on is retained but not currently in use;
+SAML is not supported, and the production identity provider is undecided.
 
 Package the application in a Docker image with a non-root runtime. Supply
 configuration and secrets at runtime rather than embedding them in the image.
@@ -133,17 +136,31 @@ uv pip install -e .
 
 ### Running Locally
 
-Populate the file list with pydicom samples and launch the dashboard:
+From the repository root, install the development dependencies, populate the
+included sample files, and start the dashboard:
+
+In Bash (Linux/macOS):
 
 ```sh
+make sync
 make download-samples
 make app
 ```
 
-Open the local URL printed by Streamlit (normally `http://localhost:8501`).
-The **Login** page accepts `dummy_user1` or `dummy_user2` with any password.
-The entered username is recorded as the validator. This is a temporary demo
-login only; it does not verify passwords or provide production authentication.
+In PowerShell (Windows):
+
+```powershell
+make sync
+make download-samples
+make app
+```
+
+`make sync` requires Python 3.14 or later and [uv](https://docs.astral.sh/uv/).
+If no administrator exists, `make app` prompts you to create one in the terminal
+before starting the app. Create the account when prompted, then open
+`http://localhost:8501`. Use **Admin login** and **Manage users** to add reviewers.
+See [Authentication](#authentication) for account configuration. The signed-in
+username is recorded as the validator.
 Choose a source on the **Setup** page:
 
 - **Upload a folder** opens your system's folder-selection dialog. Select a local
@@ -169,7 +186,126 @@ docker run \
 
 Mount the source data read-only and persist the review database separately.
 
+### Authentication
+
+The **Login** page uses local accounts. The signed-in username is stored as the
+validator on each decision.
+
+**Local accounts** (on by default) use a username and password. Passwords are
+hashed with scrypt, must be at least 12 characters with letters and a digit or
+symbol, and an account is locked for 15 minutes after 5 failed attempts. Signup
+needs the shared invite code in `SIGNUP_INVITE_CODE`; without it, signup is
+disabled and an administrator must create accounts. Accounts live in
+`users.sqlite3` next to `REVIEW_DB` (override with `AUTH_DB`), separate from
+review data, so deleting the review database keeps accounts. Change a password
+from the **Account** page and sign out from the sidebar.
+
+`make app` checks the administrator database and, if it is empty, asks for the
+first administrator's username, email and password in an interactive terminal
+before launching Streamlit. The username defaults to `admin`. Subsequent starts
+do not prompt. To create an administrator manually, run:
+
+```sh
+uv run --locked python -m pixl_validate.create_user --admin
+```
+
+The automatic check applies to `make app`; Docker Compose and direct Streamlit
+launches still require manual administrator provisioning.
+
+Administrators are stored separately in `outputs/admins.sqlite3` by default.
+Set `ADMIN_DB` to override that location; it must differ from `AUTH_DB`. Set
+`AUTH_DB` or `REVIEW_DB` to the same values used to start the app if you use a
+different location. The
+password is not echoed; do not put it in shell arguments, history, or logs.
+Share credentials securely and have users change their passwords. Only trusted
+administrators should have access to the account database and this command.
+There is no shared default password: the administrator chooses one at setup.
+Sign in via **Admin login** and use **Manage users** to create or delete
+reviewer accounts. Deleted users lose access on their next app interaction.
+
+To enable optional self-service signup, set an invite code when starting the app:
+
+In Bash:
+
+```sh
+SIGNUP_INVITE_CODE=choose-a-secret make app
+```
+
+In PowerShell:
+
+```powershell
+$env:SIGNUP_INVITE_CODE = "choose-a-secret"
+make app
+```
+
+**Single sign-on** is not currently intended for deployment. Its existing
+Streamlit OpenID Connect integration is retained for future evaluation and is
+disabled by default, even if provider secrets exist. Setting `ENABLE_SSO=true`
+explicitly enables it for testing when an `[auth]` section exists in
+`.streamlit/secrets.toml` (never commit this file). Restart the app after changing
+the setting. Existing SSO sessions cannot access the app while it is disabled.
+
+The integration supports providers such as Microsoft Entra ID, Keycloak and
+Okta:
+
+```toml
+[auth]
+redirect_uri = "https://pixl-validate.example.org/oauth2callback"
+cookie_secret = "a-long-random-string"
+client_id = "..."
+client_secret = "..."
+server_metadata_url = "https://login.microsoftonline.com/<tenant-id>/v2.0/.well-known/openid-configuration"
+```
+
+Restrict who may review with `OIDC_ALLOWED_DOMAINS` (for example `nhs.net`) or
+`OIDC_ALLOWED_EMAILS`, both comma-separated; if neither is set, anyone your
+identity provider authenticates is allowed. Use a strict allow-list for
+production. The automated tests mock the identity provider; use the following
+procedure to validate a real provider. HTTPS is required outside localhost.
+
+#### Testing with Microsoft Entra ID
+
+Use a non-production Entra tenant and a test account. The person configuring
+the test needs permission to register an application in that tenant and to
+create a client secret. Run the app at an HTTPS URL you control; for local
+development, use an HTTPS-enabled test deployment rather than exposing a
+development server directly.
+
+1. In the Entra admin center, register a test application for the appropriate
+   tenant and add a **Web** redirect URI exactly matching the app's public URL
+   plus `/oauth2callback` (for example,
+   `https://pixl-validate-test.example.org/oauth2callback`).
+2. Create a client secret for the test application. Configure
+   `.streamlit/secrets.toml` on the test host with the tenant-specific
+   OpenID Connect discovery URL, application ID, client secret, exact redirect
+   URI, and a strong random `cookie_secret`, following the example above. Keep
+   this file out of source control; prefer the host's secret manager, and do
+   not put credentials in command history, logs, screenshots, or issue reports.
+3. Configure `ENABLE_SSO=true` and `LOCAL_AUTH=false`, and set
+   `OIDC_ALLOWED_EMAILS` to the exact
+   address of the test user. Confirm the identity provider supplies an `email`
+   claim, since the app uses that claim as the reviewer identity.
+4. Open the public app URL and choose **Sign in with single sign-on**. Complete
+   the Entra sign-in and verify the app opens as the allow-listed email. Visit
+   the **Account** page to confirm that the password is provider-managed.
+5. Sign out and confirm the provider logout returns the app to its login page.
+   Then sign in with a separate test account not on the allow-list and confirm
+   access is denied. Do not use clinical or production data for this check.
+6. Record the test date, app version/commit, non-sensitive outcome, and any
+   issues in the relevant change or deployment record. Never include tokens,
+   secrets, or unnecessary tenant/user identifiers.
+7. Revoke the test client secret and remove temporary test registrations and
+   accounts when validation is complete.
+
+If sign-in fails, first check that the registered and configured redirect URIs
+match exactly, the discovery URL is for the intended tenant, the test
+application secret is current, the deployment is reachable over HTTPS, and the
+returned identity includes an `email` claim.
+
 ### Running with Docker Compose and FTPS
+
+Install Docker Engine or Docker Desktop with the Docker Compose plugin, then run
+these commands from the repository root:
 
 `compose.yaml` starts the app together with a local FTPS server
 ([vsftpd](https://security.appspot.com/vsftpd.html)). Like PIXL's test server it
@@ -177,22 +313,31 @@ uses implicit FTPS (TLS from the first byte; not SFTP). Uploaded files go to
 the named volume `ftps-uploads`, which the app mounts read-only at `/data/ftps`
 through `DICOM_MOUNTS`.
 
+Start the services in the background:
+
 ```sh
-docker compose up --build
+docker compose up --build -d
+docker compose exec app python -m pixl_validate.create_user --admin
 ```
+
+The second command requires an interactive terminal and creates an administrator
+in the app's persistent volume, at `/var/lib/pixl/admins.sqlite3` by default.
+Sign in via **Admin login** to manage reviewers in the app. To enable optional self-service signup instead,
+set `SIGNUP_INVITE_CODE` in a git-ignored `.env` file before starting Compose.
 
 The image includes the five pydicom samples, so **Included examples** works
 immediately (the build downloads any that pydicom does not bundle). Open
-`http://localhost:8501`, log in, then upload with any FTPS client using
-implicit TLS: host `localhost`, port `20021`, user `pixl_user`, password
-`longpassword`, passive mode, passive ports `21100-21110`. Accept the
-self-signed certificate (regenerated on each container start). The uploaded
-`.dcm` files, including subfolders, appear under **Mounted folders** on the
-**Setup** page after you reload the page.
+`http://localhost:8501` and log in with the account you created. To send files to the
+app, upload with any FTPS client using implicit TLS: host `localhost`, port
+`20021`, user `pixl_user`, password `longpassword`, passive mode, passive ports
+`21100-21110`. Accept the self-signed certificate (regenerated on each
+container start). The uploaded `.dcm` files, including subfolders, appear under
+**Mounted folders** on the **Setup** page after you reload the page.
 
 Set `FTP_USER_NAME`, `FTP_USER_PASSWORD`, `FTP_PORT` or `FTP_PASV_ADDRESS` in a
-`.env` file to override the defaults. Stopping with `docker compose down` keeps
-uploads and reviews; add `-v` to delete both volumes.
+`.env` file to override the defaults. Stop with `docker compose down`; this keeps
+uploads, reviews, and accounts. Add `-v` to `docker compose down` to delete all
+volumes.
 
 This setup is for local development only: the default credentials are public
 and the certificate is self-signed. For a real deployment, supply your own
@@ -525,11 +670,13 @@ mkdocs serve
 - [x] Implement DICOM metadata extraction and series endpoint previews.
 - [x] Build a basic Streamlit file review page using the existing preprocessing.
 - [ ] Extend the page to group files by study and series.
-- [ ] Containerise the app with a non-root runtime and external configuration.
+- [x] Containerise the app with a non-root runtime and external configuration.
 - [x] Store review decisions and original files in a local SQLite database.
+- [x] Provide SQLite database and CSV review metadata downloads.
 - [ ] Evaluate PostgreSQL and file export for the wider review workflow.
-- [ ] Add authentication, including SAML support; choose an identity provider
-      and integration approach.
+- [x] Add local accounts; retain OpenID Connect single sign-on disabled by default.
+- [ ] Add SAML support if OpenID Connect is not sufficient; choose the
+      production identity provider.
 - [x] Provide a local Docker Compose FTPS server sharing uploads with the app.
 - [ ] Explore optional FTPS ingestion directly from PIXL.
 - [ ] Preserve reusable core logic for a possible future Django migration.

@@ -203,6 +203,7 @@ def test_folder_and_use_case_queues(review_files: Path) -> None:
     app.text_input[0].input("Research")
     app.button[0].click().run()
     assert app.selectbox[0].options == ["a-multiframe.dcm"]
+    assert app.success[0].value == "Review started for Research."
     app.button[1].click().run()
     assert app.success
     assert not app.selectbox
