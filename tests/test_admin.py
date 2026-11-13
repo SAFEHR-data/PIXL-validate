@@ -63,6 +63,61 @@ def test_admin_create_delete_and_revoke() -> None:
         auth.authenticate(auth.auth_database(), "reviewer", PASSWORD)
 
 
+def test_admin_lists_existing_users() -> None:
+    """The administrator page shows usernames and emails in a table."""
+    auth.provision_user(
+        auth.auth_database(),
+        username="reviewer",
+        email="reviewer@example.org",
+        password=PASSWORD,
+    )
+    app = admin_login()
+    assert len(app.dataframe) == 1
+    table = app.dataframe[0].value
+    assert table["Username"].to_list() == ["reviewer"]
+    assert table["Email"].to_list() == ["reviewer@example.org"]
+
+
+def test_admin_can_create_another_administrator() -> None:
+    """New administrators can sign in without creating a reviewer account."""
+    app = admin_login()
+    app.radio[0].set_value("Administrator")
+    for field, value in zip(
+        app.text_input,
+        ["other-admin", "other-admin@example.org", PASSWORD, PASSWORD],
+        strict=True,
+    ):
+        field.input(value)
+    app.button[0].click().run()
+    assert any("Account created" in item.value for item in app.success)
+    assert auth.account_marker(auth.auth_database(), "other-admin") is None
+
+    new_admin = AppTest.from_file(str(APP), default_timeout=10).run()
+    new_admin.switch_page("pages/admin_login.py").run()
+    new_admin.text_input[0].input("other-admin")
+    new_admin.text_input[1].input(PASSWORD)
+    new_admin.button[0].click().run()
+    assert new_admin.session_state["auth_method"] == "admin"
+    new_admin.switch_page("pages/admin.py").run()
+    assert not new_admin.exception
+    assert not new_admin.error
+
+
+def test_duplicate_administrator_is_rejected() -> None:
+    """Creating an existing administrator must not replace their credentials."""
+    app = admin_login()
+    app.radio[0].set_value("Administrator")
+    for field, value in zip(
+        app.text_input,
+        ["admin", "another@example.org", PASSWORD, PASSWORD],
+        strict=True,
+    ):
+        field.input(value)
+    app.button[0].click().run()
+    assert any("already registered" in item.value for item in app.error)
+    assert auth.authenticate(auth.admin_database(), "admin", PASSWORD) == "admin"
+
+
 def test_reviewer_cannot_manage_users() -> None:
     """An authenticated reviewer cannot access the administrator page."""
     app = authenticated_app()
