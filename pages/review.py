@@ -36,8 +36,10 @@ def main() -> None:
         return
 
     st.title("DICOM PID Review")
-    st.caption("Validate that the DICOM images and metadata contain no "
-    "Personal Identifiable Data (PID).")
+    st.caption(
+        "Review the first and last DICOM images and the metadata of each series "
+        "to validate that no Personal Identifiable Data (PID) is present."
+    )
     st.caption(f"Validator: {validator}")
 
     use_case = st.session_state["use_case"]
