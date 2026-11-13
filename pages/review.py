@@ -35,7 +35,7 @@ def main() -> None:
         st.switch_page("pages/setup.py")
         return
 
-    st.title("DICOM De-identification Review")
+    st.title("DICOM PDI Review")
     st.caption("Validate that the DICOM images and metadata contain no "
     "Personal Identifiable Data (PID).")
     st.caption(f"Validator: {validator}")
