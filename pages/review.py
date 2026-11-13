@@ -35,7 +35,9 @@ def main() -> None:
         st.switch_page("pages/setup.py")
         return
 
-    st.title("Review DICOM files")
+    st.title("DICOM De-identification Review")
+    st.caption("Validate that the DICOM images and metadata contain no "
+    "Personal Identifiable Data (PID).")
     st.caption(f"Validator: {validator}")
 
     use_case = st.session_state["use_case"]
@@ -74,15 +76,17 @@ def main() -> None:
         return
 
     show_preview(dataset, display)
-
-    st.caption("Accept if the file appears de-identified; otherwise reject.")
+    st.caption(
+        "Mark as valid if no Personal Identifiable Data (PID) is found; "
+        "otherwise, mark as invalid."
+    )
     with st.form(
         f"review:{validator}:{use_case}:{directory}:{filename}", enter_to_submit=False
     ):
         notes = st.text_area("Notes (optional)")
         accept_column, reject_column = st.columns(2)
-        accepted = accept_column.form_submit_button("Accept", type="primary")
-        rejected = reject_column.form_submit_button("Reject")
+        accepted = accept_column.form_submit_button("Valid: no PID found", type="primary")
+        rejected = reject_column.form_submit_button("Invalid: PID found")
 
     if accepted or rejected:
         try:
@@ -99,7 +103,7 @@ def main() -> None:
         except (sqlite3.Error, OSError) as exc:
             st.error(f"Could not save your review: {exc}")
         else:
-            decision = "accepted" if accepted else "rejected"
+            decision = "Valid: No PID found" if accepted else "Invalid: PID found"
             st.session_state["review_message"] = (
                 f"Review saved: {filename} — {decision}."
             )
