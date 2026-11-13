@@ -37,8 +37,8 @@ def main() -> None:
 
     st.title("DICOM PID Review")
     st.caption(
-        "Review the first and last DICOM images and the metadata of each series "
-        "to validate that no Personal Identifiable Data (PID) is present."
+        "Review the first and last DICOM image and metadata of each series "
+        "to validate that they contain no Personal Identifiable Data (PID)."
     )
     st.caption(f"Validator: {validator}")
 
