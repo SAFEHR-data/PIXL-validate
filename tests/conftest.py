@@ -1,17 +1,16 @@
 # Copyright (c) 2026 SAFEHR Data
-"""Shared Streamlit test helpers."""
+"""Isolate account storage for every test."""
 
 from pathlib import Path
 
-from streamlit.testing.v1 import AppTest
-
-APP = Path(__file__).resolve().parents[1] / "app.py"
+import pytest
 
 
-def authenticated_app(timeout: int = 3) -> AppTest:
-    """Sign in using a supported demo account and open Setup."""
-    app = AppTest.from_file(str(APP), default_timeout=timeout).run()
-    app.text_input[0].input("dummy_user1")
-    app.text_input[1].input("any password")
-    app.button[0].click().run()
-    return app
+@pytest.fixture(autouse=True)
+def isolated_accounts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep accounts out of the repository and enable signup with a known code."""
+    monkeypatch.setenv("AUTH_DB", str(tmp_path / "accounts" / "users.sqlite3"))
+    monkeypatch.setenv("ADMIN_DB", str(tmp_path / "accounts" / "admins.sqlite3"))
+    monkeypatch.setenv("SIGNUP_INVITE_CODE", "test-invite")
+    monkeypatch.delenv("LOCAL_AUTH", raising=False)
+    monkeypatch.delenv("ENABLE_SSO", raising=False)

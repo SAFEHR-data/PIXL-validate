@@ -17,6 +17,7 @@ from dicom.extract_data import (
     render_series_preview,
 )
 from pixl_validate.reviews import reviewed_files, save_review
+from pixl_validate.session import set_flash, show_flash
 
 IMAGE_PANEL_HEIGHT = 400
 # Streamlit's default small vertical gap is 1rem (16px).
@@ -32,6 +33,12 @@ def main() -> None:
         or not st.session_state.get("use_case")
         or not st.session_state.get("directory")
     ):
+        message = (
+            "Please sign in to continue."
+            if not st.session_state.get("authenticated")
+            else "Choose a folder and use case before reviewing."
+        )
+        set_flash(message, level="info")
         st.switch_page("pages/setup.py")
         return
 
@@ -40,6 +47,7 @@ def main() -> None:
         "Review the first and last DICOM image and metadata of each series "
         "to validate that they contain no Personal Identifiable Data (PID)."
     )
+    show_flash()
     st.caption(f"Validator: {validator}")
 
     use_case = st.session_state["use_case"]
