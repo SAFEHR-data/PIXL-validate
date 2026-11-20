@@ -43,7 +43,7 @@ def main() -> None:
         return
 
     st.title("DICOM PID Review")
-    st.caption(
+    st.markdown(
         "Review the first and last DICOM image and metadata of each series "
         "to validate that they contain no Personal Identifiable Data (PID)."
     )
