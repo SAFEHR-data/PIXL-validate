@@ -630,6 +630,15 @@ pytest tests
 
 again from the root of the repository.
 
+#### Running Tests on Windows
+
+On Windows, turn on **Developer Mode** before running the tests. One test
+creates a symbolic link, which Windows blocks without it (`WinError 1314`).
+
+To turn it on, run `start ms-settings:developers` and switch on
+**Developer Mode**. Or open **Settings > System > For developers**
+(**System > Advanced** on newer versions of Windows).
+
 ### Type Checking
 
 Run ty against the source code, tests, and examples using the project's locked
