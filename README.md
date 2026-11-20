@@ -34,8 +34,8 @@ are implemented. Reviewers enter their name, select a local DICOM file, inspect
 its first and last frames and metadata, and accept or reject it with optional
 notes. SQLite stores each decision and a copy of the reviewed file.
 Reviewers sign in with a local account. Single sign-on (OpenID Connect) is
-retained for future use but disabled by default.
-Container deployment is available through Docker Compose.
+retained for future use but disabled by default. Container deployment is
+available through Docker Compose.
 
 Metadata currently hides binary payloads and summarizes nested sequences by
 item count rather than expanding their contents. Image previews show decoded
@@ -629,6 +629,15 @@ pytest tests
 ```
 
 again from the root of the repository.
+
+#### Running Tests on Windows
+
+On Windows, turn on **Developer Mode** before running the tests. One test
+creates a symbolic link, which Windows blocks without it (`WinError 1314`).
+
+To turn it on, run `start ms-settings:developers` and switch on
+**Developer Mode**. Or open **Settings > System > For developers**
+(**System > Advanced** on newer versions of Windows).
 
 ### Type Checking
 
