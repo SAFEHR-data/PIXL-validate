@@ -34,7 +34,7 @@ are implemented. Reviewers enter their name, select a local DICOM file, inspect
 its first and last frames and metadata, and accept or reject it with optional
 notes. SQLite stores each decision and a copy of the reviewed file.
 Reviewers sign in with a local account. Single sign-on (OpenID Connect) is
-retained for future use but disabled by default. Container deployment is 
+retained for future use but disabled by default. Container deployment is
 available through Docker Compose.
 
 Metadata currently hides binary payloads and summarizes nested sequences by
