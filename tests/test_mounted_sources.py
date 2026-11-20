@@ -1,6 +1,7 @@
 # Copyright (c) 2026 SAFEHR Data
 """Exercise mounted source configuration on the Setup page."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -21,7 +22,8 @@ def test_mount_selection_discovers_nested_dicoms(
     second.mkdir()
     (first / "nested" / "scan.dcm").touch()
     missing = tmp_path / "missing"
-    monkeypatch.setenv("DICOM_MOUNTS", f"{first}:{second}:{missing}")
+    mounts = os.pathsep.join(map(str, (first, second, missing)))
+    monkeypatch.setenv("DICOM_MOUNTS", mounts)
     monkeypatch.setenv("DICOM_DIR", str(tmp_path / "examples"))
     app = authenticated_app()
     assert "No example DICOM" in app.info[0].value
