@@ -16,7 +16,7 @@ from dicom.extract_data import (
     build_series_preview,
     render_series_preview,
 )
-from pixl_validate.reviews import reviewed_files, save_review
+from pixl_validate.reviews import rejected_studies, reviewed_files, save_review
 from pixl_validate.session import set_flash, show_flash
 
 IMAGE_PANEL_HEIGHT = 400
@@ -54,6 +54,7 @@ def main() -> None:
     database = Path(os.environ.get("REVIEW_DB", "outputs/reviews.sqlite3"))
     try:
         reviewed = reviewed_files(database, use_case)
+        rejected = rejected_studies(database, use_case)
     except (sqlite3.Error, OSError) as exc:
         st.error(f"Could not load reviews: {exc}")
         return
@@ -63,7 +64,9 @@ def main() -> None:
         if path.is_file()
         and path.suffix.lower() == ".dcm"
         and str(path.resolve()) not in reviewed
+        and str(path.resolve().parent) not in rejected
     )
+    show_rejected_studies(rejected, directory)
     if not files:
         st.info(f"No unreviewed DICOM files in {directory} for this use case.")
         return
@@ -110,8 +113,19 @@ def main() -> None:
             decision = "accepted" if accepted else "rejected"
             st.session_state["review_message"] = (
                 f"Review saved: {filename} — {decision}."
+                + ("" if accepted else f" Study {Path(filename).parent} is rejected.")
             )
             st.rerun()
+
+
+def show_rejected_studies(rejected: dict[str, list[str]], directory: Path) -> None:
+    """Explain which series caused each study in this folder to be rejected."""
+    for study, series in sorted(rejected.items()):
+        if Path(study).is_relative_to(directory.resolve()):
+            st.warning(
+                f"Study {Path(study).name or study} rejected because of series: "
+                + ", ".join(series)
+            )
 
 
 def show_preview(dataset: Dataset, display: DicomSeriesDisplay) -> None:

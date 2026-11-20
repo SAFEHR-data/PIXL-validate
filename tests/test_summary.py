@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from pixl_validate.reviews import review_history, save_review
+from pixl_validate.reviews import rejected_studies, review_history, save_review
 from tests.test_support import authenticated_app
 
 APP = Path(__file__).resolve().parents[1] / "app.py"
@@ -102,3 +102,22 @@ def test_summary_database_error(
     assert "Could not prepare downloads" in app.error[0].value
     assert not app.metric
     assert not app.exception
+
+
+def test_rejected_studies_name_causing_series(tmp_path: Path) -> None:
+    """One rejected series rejects its whole folder and is named as the cause."""
+    database = tmp_path / "reviews.sqlite3"
+    for name, accepted in (("a.dcm", True), ("b.dcm", False), ("c.dcm", False)):
+        save_review(
+            database,
+            filename=name,
+            dicom_data=b"x",
+            validator="Ada",
+            accepted=accepted,
+            use_case="Research",
+            source_path=f"/dicoms/study1/{name}",
+        )
+    assert rejected_studies(database, "Research") == {
+        "/dicoms/study1": ["b.dcm", "c.dcm"],
+    }
+    assert rejected_studies(database, "Other") == {}

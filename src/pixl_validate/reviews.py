@@ -73,6 +73,34 @@ def reviewed_files(database: Path, use_case: str) -> set[str]:
         }
 
 
+def rejected_studies(database: Path, use_case: str) -> dict[str, list[str]]:
+    """
+    Map each rejected study folder to the series files that caused the rejection.
+
+    A study is a folder and a series is a DICOM file: one rejected series rejects
+    the whole study.
+    """
+    if not database.exists():
+        return {}
+    with closing(sqlite3.connect(database)) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(reviews)")}
+        if not {"use_case", "source_path"} <= columns:
+            return {}
+        rows = connection.execute(
+            "SELECT source_path FROM reviews "
+            "WHERE use_case = ? AND accepted = 0 AND source_path != '' "
+            "ORDER BY rowid",
+            (use_case,),
+        )
+        studies: dict[str, list[str]] = {}
+        for (source_path,) in rows:
+            path = Path(source_path)
+            series = studies.setdefault(str(path.parent), [])
+            if path.name not in series:
+                series.append(path.name)
+        return studies
+
+
 def review_history(database: Path) -> list[dict[str, str]]:
     """Read decision metadata without loading stored DICOM bytes or changing the DB."""
     if not database.exists():
