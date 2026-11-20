@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from pixl_validate.folders import folder_use_case
 from tests.test_support import authenticated_app
 
 APP = Path(__file__).resolve().parents[1] / "app.py"
@@ -30,6 +31,7 @@ def test_mount_selection_discovers_nested_dicoms(
     app.text_input[0].input("Research")
     app.button[0].click().run()
     assert app.selectbox[0].options == ["nested/scan.dcm"]
+    assert folder_use_case(tmp_path / "reviews.sqlite3", first) == "Research"
     assert not app.exception
 
 
