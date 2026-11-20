@@ -107,7 +107,13 @@ def test_summary_database_error(
 def test_rejected_studies_name_causing_series(tmp_path: Path) -> None:
     """One rejected series rejects its whole folder and is named as the cause."""
     database = tmp_path / "reviews.sqlite3"
-    for name, accepted in (("a.dcm", True), ("b.dcm", False), ("c.dcm", False)):
+    for name, accepted in (
+        ("a.dcm", True),
+        ("b.dcm", False),
+        ("c.dcm", False),
+        ("b.dcm", False),
+        ("b.dcm", True),
+    ):
         save_review(
             database,
             filename=name,

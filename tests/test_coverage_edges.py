@@ -14,7 +14,7 @@ from dicom.extract_data import _frame_count
 from pixl_validate import example_function
 from pixl_validate.data_source import example_folder, mounted_folder, uploaded_folder
 from pixl_validate.folders import save_folder_use_case
-from pixl_validate.reviews import review_history, reviewed_files
+from pixl_validate.reviews import rejected_studies, review_history, reviewed_files
 from pixl_validate.uploads import save_uploads
 
 
@@ -111,9 +111,11 @@ def test_legacy_review_schema_and_empty_history(tmp_path: Path) -> None:
             "accepted INTEGER, notes TEXT)"
         )
     assert reviewed_files(database, "case") == set()
+    assert rejected_studies(database, "case") == {}
     assert review_history(database) == []
     database.unlink()
     assert reviewed_files(database, "case") == set()
+    assert rejected_studies(database, "case") == {}
     assert review_history(database) == []
     with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute("CREATE TABLE other (value TEXT)")

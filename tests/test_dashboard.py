@@ -93,6 +93,35 @@ def test_accept_and_reject(dashboard: AppTest, review_files: Path) -> None:
     assert all(row[5] for row in rows)
 
 
+def test_rejected_study_excludes_remaining_series_and_survives_restart(
+    review_files: Path,
+) -> None:
+    """A rejected series blocks its folder, but not a different study."""
+    other_study = review_files / "other-study"
+    other_study.mkdir()
+    (other_study / "scan.dcm").write_bytes(
+        (review_files / "b-single.dcm").read_bytes(),
+    )
+    app = start_review(authenticated_app(15))
+    assert app.selectbox[0].options == [
+        "a-multiframe.dcm",
+        "b-single.dcm",
+        "other-study/scan.dcm",
+    ]
+    app.text_area[0].input("Identifying information")
+    app.button[1].click().run()
+    assert app.selectbox[0].options == ["other-study/scan.dcm"]
+    assert any("a-multiframe.dcm" in warning.value for warning in app.warning)
+    assert any("rejected" in message.value for message in app.success)
+
+    app = authenticated_app(15)
+    app.selectbox[0].select(review_files).run()
+    app.button[0].click().run()
+    assert app.selectbox[0].options == ["other-study/scan.dcm"]
+    assert any("a-multiframe.dcm" in warning.value for warning in app.warning)
+    assert not app.exception
+
+
 def test_empty_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """An empty directory shows guidance instead of an unusable review form."""
     monkeypatch.setenv("DICOM_DIR", str(tmp_path))
