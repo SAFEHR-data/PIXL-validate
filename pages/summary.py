@@ -43,7 +43,7 @@ def main() -> None:
 
     for row in records:
         row["Folder"] = (
-            str(Path(row["Source path"]).parent) if row["Source path"] else ""
+            Path(row["Source path"]).parent.as_posix() if row["Source path"] else ""
         )
     filters = {}
     for column, label in zip(

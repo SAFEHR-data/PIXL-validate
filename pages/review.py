@@ -58,7 +58,7 @@ def main() -> None:
         st.error(f"Could not load reviews: {exc}")
         return
     files = sorted(
-        str(path.relative_to(directory))
+        path.relative_to(directory).as_posix()
         for path in directory.rglob("*")
         if path.is_file()
         and path.suffix.lower() == ".dcm"
