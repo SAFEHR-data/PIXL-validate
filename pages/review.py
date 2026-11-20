@@ -95,7 +95,9 @@ def main() -> None:
     ):
         notes = st.text_area("Notes (optional)")
         accept_column, reject_column = st.columns(2)
-        accepted = accept_column.form_submit_button("Valid: no PID found", type="primary")
+        accepted = accept_column.form_submit_button(
+            "Valid: no PID found", type="primary"
+        )
         rejected = reject_column.form_submit_button("Invalid: PID found")
 
     if accepted or rejected:
