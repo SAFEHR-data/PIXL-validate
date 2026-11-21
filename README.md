@@ -48,9 +48,11 @@ example folder on **Setup**, enter a use case, and start reviewing.
 
 The current review flow selects individual `.dcm` files and previews the
 first and last frame in each file with its DICOM metadata. A DICOM file is
-treated as a series and its containing folder as a study; rejecting one file
-rejects that folder for the same use case. Decisions and copies of reviewed
-files are stored in SQLite.
+treated as a series and its containing folder as a study. Invalid decisions
+are recorded per series, and review continues with the other series in the
+folder. After all current series in the folder have been reviewed for a use
+case, the study is shown as rejected if any series' latest decision is invalid.
+Decisions and copies of reviewed files are stored in SQLite.
 
 This is an early prototype, not a clinical or production system, and a
 **Valid** decision is not a guarantee that a file is de-identified. Previews do
