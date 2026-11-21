@@ -59,15 +59,21 @@ def test_accept_and_reject(dashboard: AppTest, review_files: Path) -> None:
     notes = "O'Brien's review\nNo identifying text found."
     dashboard.text_area[0].input(notes)
     dashboard.button[0].click().run()
-    assert dashboard.success
+    assert "a-multiframe.dcm — accepted" in dashboard.success[0].value
+    assert not dashboard.error
     dashboard.run()  # An ordinary rerun must not save a second decision.
+    assert not dashboard.success
 
     dashboard.selectbox[0].select("b-single.dcm").run()
     assert len(dashboard.get("image")) == 1
     assert [item.value for item in dashboard.markdown].count("Image not found") == 1
     assert dashboard.text_area[0].value == ""
     dashboard.button[1].click().run()
-    assert dashboard.success
+    assert "b-single.dcm — rejected" in dashboard.error[0].value
+    assert not dashboard.success
+    assert any("rejected because of series" in item.value for item in dashboard.info)
+    assert any("No unreviewed" in item.value for item in dashboard.info)
+    assert not dashboard.warning
 
     with closing(sqlite3.connect(database)) as connection:
         rows = connection.execute(
@@ -111,14 +117,15 @@ def test_rejected_study_excludes_remaining_series_and_survives_restart(
     app.text_area[0].input("Identifying information")
     app.button[1].click().run()
     assert app.selectbox[0].options == ["other-study/scan.dcm"]
-    assert any("a-multiframe.dcm" in warning.value for warning in app.warning)
-    assert any("rejected" in message.value for message in app.success)
+    assert any("a-multiframe.dcm" in item.value for item in app.info)
+    assert any("rejected" in message.value for message in app.error)
 
     app = authenticated_app(15)
     app.selectbox[0].select(review_files).run()
     app.button[0].click().run()
     assert app.selectbox[0].options == ["other-study/scan.dcm"]
-    assert any("a-multiframe.dcm" in warning.value for warning in app.warning)
+    assert any("a-multiframe.dcm" in item.value for item in app.info)
+    assert not app.error
     assert not app.exception
 
 
@@ -234,9 +241,9 @@ def test_folder_and_use_case_queues(review_files: Path) -> None:
     assert app.selectbox[0].options == ["a-multiframe.dcm"]
     assert app.success[0].value == "Review started for Research."
     app.button[1].click().run()
-    assert app.success
+    assert app.error
     assert not app.selectbox
-    assert "No unreviewed" in app.info[0].value
+    assert any("No unreviewed" in item.value for item in app.info)
     assert not app.exception
 
     app = authenticated_app(15)
