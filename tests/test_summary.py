@@ -124,6 +124,6 @@ def test_rejected_studies_name_causing_series(tmp_path: Path) -> None:
             source_path=f"/dicoms/study1/{name}",
         )
     assert rejected_studies(database, "Research") == {
-        "/dicoms/study1": ["b.dcm", "c.dcm"],
+        str(Path("/dicoms/study1")): ["b.dcm", "c.dcm"],
     }
     assert rejected_studies(database, "Other") == {}

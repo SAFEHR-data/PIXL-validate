@@ -113,7 +113,11 @@ def main() -> None:
             decision = "accepted" if accepted else "rejected"
             st.session_state["review_message"] = (
                 f"Review saved: {filename} — {decision}."
-                + ("" if accepted else f" Study {Path(filename).parent} is rejected.")
+                + (
+                    ""
+                    if accepted
+                    else f" Study {(directory / filename).parent.name} is rejected."
+                )
             )
             st.rerun()
 
