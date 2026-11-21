@@ -1,5 +1,24 @@
 # Review files and view results
 
+```mermaid
+flowchart TD
+    accTitle: PIXL Validate review workflow
+    accDescr: Both valid and invalid series decisions and a copy of the file are saved. Review continues through the current series in a folder. The study is rejected only after all current series are reviewed and at least one series' latest decision is invalid.
+
+    signIn["Sign in as a reviewer"] --> setup["Choose a source and folder<br/>Examples · Upload · Mounted folders"]
+    setup --> useCase["Enter a use case"]
+    useCase --> select["Select an unreviewed .dcm file"]
+    select --> inspect["Inspect first and last frames<br/>and DICOM metadata"]
+    inspect --> decision{"Record a decision<br/>Optional notes"}
+    decision -->|Valid: no PID found| valid["Save decision and DICOM copy<br/>to SQLite"]
+    decision -->|Invalid: PID found| invalid["Save decision and DICOM copy<br/>to SQLite; keep series recorded"]
+    valid --> more{"More current series<br/>to review?"}
+    invalid --> more
+    more -->|Yes| select
+    more -->|No| status["Study is rejected if any series'<br/>latest decision is invalid"]
+    status --> summary["Summary: saved totals and review history"]
+```
+
 ## Review a folder
 
 1. Sign in on **Login** with a reviewer account.
@@ -15,8 +34,16 @@ timestamp, and a copy of the DICOM file in SQLite. A file already reviewed by
 any reviewer is not offered again for that use case.
 
 The prototype treats each DICOM file as one series and its containing folder
-as a study. Rejecting a file marks its parent folder as rejected for the same
-use case, so other files in that folder are no longer offered in the queue.
+as a study. An invalid decision is saved for that series; it does not stop
+review of other series in the folder. The study is shown as rejected only
+after all current series in the folder have been reviewed for that use case,
+and only if at least one series' latest decision is invalid. All saved
+decisions and notes remain in the history; the latest decision for each
+series determines its status. A latest invalid decision can still count if
+that series file is later removed, provided the folder has at least one
+current series. Older records without a source path remain in history but
+cannot determine study status.
+
 Review a folder per use case; use a different use case to start a separate
 queue.
 
