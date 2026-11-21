@@ -1,0 +1,62 @@
+# Set up a local review
+
+## Requirements
+
+- Python 3.14 or later
+- [uv](https://docs.astral.sh/uv/)
+- GNU Make
+
+From the repository root, install the locked development and test dependencies,
+download the pydicom test samples, and start the app:
+
+```sh
+make sync
+make download-samples
+make app
+```
+
+The sample download may need internet access the first time. The files are
+copied into `outputs/example-mri/` and `outputs/example-mixed/`, which are
+ignored by Git. Use these test samples for a demo; do not use patient,
+production, or otherwise identifiable DICOM files. The app saves a copy of
+each reviewed file.
+
+On first launch, `make app` prompts in the terminal to create an administrator
+if none exists. Open <http://localhost:8501>, choose **Admin login**, and use
+**Manage users** to create a reviewer account. Sign in with that account through
+**Login**. Local username-and-password accounts are enabled by default; signup
+is disabled unless an administrator configures an invite code.
+
+## Choose a DICOM source
+
+On **Setup**, choose one of these sources:
+
+- **Included examples** lists the downloaded sample folders under `outputs/`.
+- **Upload a folder** accepts `.dcm` files and subfolders from your computer.
+  Uploads are stored under `outputs/uploads/` by default; set `UPLOAD_DIR` to
+  change that location. Streamlit limits each file to 200 MB by default.
+- **Mounted folders** lists server-side folders configured with
+  `DICOM_MOUNTS`. Separate multiple paths with the platform path separator
+  (for example, `:` on Linux and macOS). For local development:
+
+  ```sh
+  DICOM_MOUNTS=/srv/test-dicoms make app
+  ```
+
+Select a folder, enter a use case, and choose **Start reviewing**. The saved
+use case is reused for that folder; choose **Edit use case** to change it.
+Use case names are case-sensitive.
+
+## Local data and accounts
+
+By default, review decisions and copies of reviewed DICOM files are stored in
+`outputs/reviews.sqlite3`. Local accounts are stored separately in
+`outputs/users.sqlite3`, and administrator accounts in
+`outputs/admins.sqlite3`. Set `REVIEW_DB` to move the review database; the
+account database defaults to the same directory and can be overridden with
+`AUTH_DB`. Set `ADMIN_DB` to move the administrator database, keeping it
+separate from `AUTH_DB`.
+
+Treat these databases as sensitive because review records include DICOM bytes
+and paths. Restrict access and retention appropriately, and use only approved
+test data for the prototype.
