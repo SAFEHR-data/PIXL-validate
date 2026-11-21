@@ -59,7 +59,7 @@ def test_accept_and_reject(dashboard: AppTest, review_files: Path) -> None:
     notes = "O'Brien's review\nNo identifying text found."
     dashboard.text_area[0].input(notes)
     dashboard.button[0].click().run()
-    assert "a-multiframe.dcm — accepted" in dashboard.success[0].value
+    assert "a-multiframe.dcm — Valid: No PID found" in dashboard.success[0].value
     assert not dashboard.error
     dashboard.run()  # An ordinary rerun must not save a second decision.
     assert not dashboard.success
@@ -69,7 +69,7 @@ def test_accept_and_reject(dashboard: AppTest, review_files: Path) -> None:
     assert [item.value for item in dashboard.markdown].count("Image not found") == 1
     assert dashboard.text_area[0].value == ""
     dashboard.button[1].click().run()
-    assert "b-single.dcm — rejected" in dashboard.error[0].value
+    assert "b-single.dcm — Invalid: PID found" in dashboard.error[0].value
     assert not dashboard.success
     assert any("rejected because of series" in item.value for item in dashboard.info)
     assert any("No unreviewed" in item.value for item in dashboard.info)
@@ -118,7 +118,7 @@ def test_rejected_series_keeps_study_in_queue_and_survives_restart(
     app.button[1].click().run()
     assert app.selectbox[0].options == ["b-single.dcm", "other-study/scan.dcm"]
     assert not any("rejected because of series" in item.value for item in app.info)
-    assert any("rejected" in message.value for message in app.error)
+    assert any("Invalid: PID found" in message.value for message in app.error)
 
     app = authenticated_app(15)
     app.selectbox[0].select(review_files).run()

@@ -52,8 +52,10 @@ def main() -> None:
 
     use_case = st.session_state["use_case"]
     directory = Path(st.session_state["directory"])
-    st.caption(f"Use case: {use_case} · Folder: {directory}")
-    st.caption("Study rejection is shown after all series in the folder are reviewed.")
+    st.caption(
+        f"Use case: {use_case} · Folder: {directory}\n\n"
+        "Study rejection is shown after all series in the folder are reviewed."
+    )
     show_review_message()
     database = Path(os.environ.get("REVIEW_DB", "outputs/reviews.sqlite3"))
     try:

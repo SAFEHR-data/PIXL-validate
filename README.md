@@ -358,11 +358,12 @@ On the separate **Review** page, select a file and inspect its images on the lef
 and DICOM metadata on the right. The left half always has two panels: **First
 image** and **Last image**. A missing image shows an **Image not found** icon;
 single-frame files have one placeholder and metadata-only files have two.
-Click **Accept** or **Reject** to record a decision. Notes are optional. Use the
-sidebar to return to the **Setup** page when changing reviewers, use cases,
-or folders. The review queue excludes files already accepted or rejected by
-any reviewer for the same use case. Each saved decision advances to the next
-file; an empty queue shows a completion message. Use case names are case-sensitive.
+Click **Valid: no PID found** or **Invalid: PID found** to record a decision.
+Notes are optional. Use the sidebar to return to the **Setup** page when changing
+reviewers, use cases, or folders. The review queue excludes files already accepted
+or rejected by any reviewer for the same use case. Each saved decision advances to
+the next file; an empty queue shows a completion message. Use case names are
+case-sensitive.
 A study is a folder and each `.dcm` file in it is a series. Rejecting a series
 does not remove the other series from the queue. Once every current series in
 a study has been reviewed for the use case, the study is shown as rejected if
