@@ -10,6 +10,7 @@ jobs:
   tests:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os:
           - ubuntu-latest
@@ -39,3 +40,14 @@ jobs:
 
       - name: Test with tox
         run: tox run
+
+  test-results:
+    name: tests (3.14)
+    if: ${{ always() }}
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all platform tests to pass
+        run: |
+          echo "Platform test result: ${{ needs.tests.result }}"
+          test "${{ needs.tests.result }}" = success
