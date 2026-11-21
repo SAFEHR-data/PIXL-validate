@@ -82,7 +82,7 @@ def test_upload_review_and_resume(
         assert app.get("image")
         app.button[0].click().run()
         assert app.success
-        assert "No unreviewed" in app.info[0].value
+        assert any("No unreviewed" in item.value for item in app.info)
         assert not app.exception
 
         app = authenticated_app(15)
@@ -92,7 +92,7 @@ def test_upload_review_and_resume(
         assert app.text_input[0].disabled
 
         app.button[0].click().run()
-        assert "No unreviewed" in app.info[0].value
+        assert any("No unreviewed" in item.value for item in app.info)
         assert not app.exception
     with closing(sqlite3.connect(database)) as connection:
         assert connection.execute(

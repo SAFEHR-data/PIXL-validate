@@ -16,7 +16,7 @@ from dicom.extract_data import (
     build_series_preview,
     render_series_preview,
 )
-from pixl_validate.reviews import reviewed_files, save_review
+from pixl_validate.reviews import rejected_studies, reviewed_files, save_review
 from pixl_validate.session import set_flash, show_flash
 
 IMAGE_PANEL_HEIGHT = 400
@@ -49,11 +49,11 @@ def main() -> None:
     use_case = st.session_state["use_case"]
     directory = Path(st.session_state["directory"])
     st.caption(f"Use case: {use_case} · Folder: {directory}")
-    if message := st.session_state.pop("review_message", None):
-        st.success(message)
+    show_review_message()
     database = Path(os.environ.get("REVIEW_DB", "outputs/reviews.sqlite3"))
     try:
         reviewed = reviewed_files(database, use_case)
+        rejected = rejected_studies(database, use_case)
     except (sqlite3.Error, OSError) as exc:
         st.error(f"Could not load reviews: {exc}")
         return
@@ -63,7 +63,9 @@ def main() -> None:
         if path.is_file()
         and path.suffix.lower() == ".dcm"
         and str(path.resolve()) not in reviewed
+        and str(path.resolve().parent) not in rejected
     )
+    show_rejected_studies(rejected, directory)
     if not files:
         st.info(f"No unreviewed DICOM files in {directory} for this use case.")
         return
@@ -110,8 +112,34 @@ def main() -> None:
             decision = "accepted" if accepted else "rejected"
             st.session_state["review_message"] = (
                 f"Review saved: {filename} — {decision}."
+                + (
+                    ""
+                    if accepted
+                    else f" Study {(directory / filename).parent.name} is rejected."
+                ),
+                accepted,
             )
             st.rerun()
+
+
+def show_review_message() -> None:
+    """Display and clear the latest saved review decision."""
+    if review_message := st.session_state.pop("review_message", None):
+        message, accepted = review_message
+        if accepted:
+            st.success(message)
+        else:
+            st.error(message)
+
+
+def show_rejected_studies(rejected: dict[str, list[str]], directory: Path) -> None:
+    """Explain which series caused each study in this folder to be rejected."""
+    for study, series in sorted(rejected.items()):
+        if Path(study).is_relative_to(directory.resolve()):
+            st.info(
+                f"Study {Path(study).name or study} rejected because of series: "
+                + ", ".join(series)
+            )
 
 
 def show_preview(dataset: Dataset, display: DicomSeriesDisplay) -> None:
