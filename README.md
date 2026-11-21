@@ -363,6 +363,13 @@ sidebar to return to the **Setup** page when changing reviewers, use cases,
 or folders. The review queue excludes files already accepted or rejected by
 any reviewer for the same use case. Each saved decision advances to the next
 file; an empty queue shows a completion message. Use case names are case-sensitive.
+A study is a folder and each `.dcm` file in it is a series. Rejecting a series
+does not remove the other series from the queue. Once every current series in
+a study has been reviewed for the use case, the study is shown as rejected if
+any series has a rejected latest decision. Previous decisions remain in the
+history. A latest rejection still counts if that series file has since been
+removed, provided the folder has at least one current series; records without
+a source path remain in the history but cannot determine study status.
 
 Open **Summary** in the sidebar to see total reviews, accepted and rejected
 counts, acceptance rate, a breakdown by use case, and the recorded decisions

@@ -2,6 +2,7 @@
 """Store file review decisions independently of the user interface."""
 
 import sqlite3
+from collections.abc import Iterable
 from contextlib import closing
 from pathlib import Path
 
@@ -73,12 +74,14 @@ def reviewed_files(database: Path, use_case: str) -> set[str]:
         }
 
 
-def rejected_studies(database: Path, use_case: str) -> dict[str, list[str]]:
+def rejected_studies(
+    database: Path, use_case: str, series_paths: Iterable[str]
+) -> dict[str, list[str]]:
     """
-    Map each rejected study folder to the series files that caused the rejection.
+    Map completed rejected studies to the series that caused their rejection.
 
-    A study is a folder and a series is a DICOM file: one rejected series rejects
-    the whole study.
+    Completion requires a decision for every current series path in the folder.
+    The latest decision for each recorded path determines whether it is rejected.
     """
     if not database.exists():
         return {}
@@ -87,17 +90,28 @@ def rejected_studies(database: Path, use_case: str) -> dict[str, list[str]]:
         if not {"use_case", "source_path"} <= columns:
             return {}
         rows = connection.execute(
-            "SELECT source_path FROM reviews "
-            "WHERE use_case = ? AND accepted = 0 AND source_path != '' "
+            "SELECT source_path, accepted FROM reviews "
+            "WHERE use_case = ? AND source_path != '' "
             "ORDER BY rowid",
             (use_case,),
         )
+        decisions = dict(rows)
+        current_studies: dict[str, list[str]] = {}
+        for source_path in series_paths:
+            current_studies.setdefault(str(Path(source_path).parent), []).append(
+                source_path
+            )
+        completed = {
+            study
+            for study, paths in current_studies.items()
+            if all(path in decisions for path in paths)
+        }
         studies: dict[str, list[str]] = {}
-        for (source_path,) in rows:
+        for source_path, accepted in decisions.items():
             path = Path(source_path)
-            series = studies.setdefault(str(path.parent), [])
-            if path.name not in series:
-                series.append(path.name)
+            study = str(path.parent)
+            if not accepted and study in completed:
+                studies.setdefault(study, []).append(path.name)
         return studies
 
 

@@ -111,11 +111,11 @@ def test_legacy_review_schema_and_empty_history(tmp_path: Path) -> None:
             "accepted INTEGER, notes TEXT)"
         )
     assert reviewed_files(database, "case") == set()
-    assert rejected_studies(database, "case") == {}
+    assert rejected_studies(database, "case", []) == {}
     assert review_history(database) == []
     database.unlink()
     assert reviewed_files(database, "case") == set()
-    assert rejected_studies(database, "case") == {}
+    assert rejected_studies(database, "case", []) == {}
     assert review_history(database) == []
     with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute("CREATE TABLE other (value TEXT)")

@@ -99,10 +99,10 @@ def test_accept_and_reject(dashboard: AppTest, review_files: Path) -> None:
     assert all(row[5] for row in rows)
 
 
-def test_rejected_study_excludes_remaining_series_and_survives_restart(
+def test_rejected_series_keeps_study_in_queue_and_survives_restart(
     review_files: Path,
 ) -> None:
-    """A rejected series blocks its folder, but not a different study."""
+    """Review remaining series before displaying the study-level rejection."""
     other_study = review_files / "other-study"
     other_study.mkdir()
     (other_study / "scan.dcm").write_bytes(
@@ -116,17 +116,27 @@ def test_rejected_study_excludes_remaining_series_and_survives_restart(
     ]
     app.text_area[0].input("Identifying information")
     app.button[1].click().run()
-    assert app.selectbox[0].options == ["other-study/scan.dcm"]
-    assert any("a-multiframe.dcm" in item.value for item in app.info)
+    assert app.selectbox[0].options == ["b-single.dcm", "other-study/scan.dcm"]
+    assert not any("rejected because of series" in item.value for item in app.info)
     assert any("rejected" in message.value for message in app.error)
 
     app = authenticated_app(15)
     app.selectbox[0].select(review_files).run()
     app.button[0].click().run()
+    assert app.selectbox[0].options == ["b-single.dcm", "other-study/scan.dcm"]
+    assert not any("rejected because of series" in item.value for item in app.info)
+    app.button[0].click().run()
     assert app.selectbox[0].options == ["other-study/scan.dcm"]
     assert any("a-multiframe.dcm" in item.value for item in app.info)
     assert not app.error
     assert not app.exception
+    with closing(sqlite3.connect(review_files.parent / "reviews.sqlite3")) as conn:
+        assert conn.execute(
+            "SELECT filename, accepted, notes FROM reviews ORDER BY id"
+        ).fetchall() == [
+            ("a-multiframe.dcm", 0, "Identifying information"),
+            ("b-single.dcm", 1, ""),
+        ]
 
 
 def test_empty_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
