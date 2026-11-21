@@ -5,6 +5,18 @@ starts the app and a test FTPS server; the FTPS server has public default
 credentials and a self-signed certificate. This is not a production deployment
 configuration.
 
+```mermaid
+flowchart LR
+    accTitle: Local Docker Compose demo
+    accDescr: A local browser connects to the Streamlit app on port 8501. An FTPS client sends files to the local FTPS service on port 20021, with passive ports 21100 through 21110. The FTPS service writes uploads to a named volume that the app mounts read-only at /data/ftps. The app persists review and account databases in a separate named volume.
+
+    browser["Browser<br/>http://localhost:8501"] -->|Port 8501| app["App container<br/>Streamlit and included test samples"]
+    client["FTPS client"] -->|"Implicit FTPS<br/>host port 20021; passive ports 21100-21110"| ftps["FTPS service<br/>container port 990"]
+    ftps -->|Write uploads| uploads[("ftps-uploads volume")]
+    uploads -->|"Read-only at /data/ftps<br/>DICOM_MOUNTS"| app
+    app -->|"Review and account databases"| data[("pixl-reviews volume")]
+```
+
 Install Docker Engine or Docker Desktop with the Compose plugin. Before
 starting, create a local `.env` file in the repository root and set a unique
 `FTP_USER_PASSWORD`. `.env` is ignored by Git; do not commit secrets. You may
