@@ -2,7 +2,12 @@
 # Override credentials with a .env file (see README).
 services:
   ftps:
-    build: ./docker/ftps
+    build:
+      context: ./docker/ftps
+      args:
+        HTTP_PROXY: $HTTP_PROXY
+        HTTPS_PROXY: $HTTP_PROXY
+
     environment:
       FTP_USER_NAME: ${FTP_USER_NAME:-pixl_user}
       FTP_USER_PASSWORD: ${FTP_USER_PASSWORD:-longpassword}
@@ -15,7 +20,11 @@ services:
     restart: unless-stopped
 
   app:
-    build: .
+    build: 
+      context: .
+      args:
+        HTTP_PROXY: $HTTP_PROXY
+        HTTPS_PROXY: $HTTP_PROXY
     environment:
       DICOM_MOUNTS: /data/ftps
       SIGNUP_INVITE_CODE: ${SIGNUP_INVITE_CODE:-}
@@ -24,7 +33,7 @@ services:
       OIDC_ALLOWED_DOMAINS: ${OIDC_ALLOWED_DOMAINS:-}
       OIDC_ALLOWED_EMAILS: ${OIDC_ALLOWED_EMAILS:-}
     ports:
-      - "8501:8501"
+      - "${VALIDATE_PORT}:8501"
     volumes:
       - ftps-uploads:/data/ftps:ro
       - pixl-reviews:/var/lib/pixl
