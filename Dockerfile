@@ -19,7 +19,7 @@ RUN uv run --no-sync python -m examples.download_samples
 
 RUN useradd --create-home --uid 1000 pixl \
     && mkdir -p /var/lib/pixl /app/outputs \
-    && chown -R pixl /var/lib/pixl /app/outputs
+    && chown -R pixl /var/lib/pixl /app
 USER pixl
 
 ENV PATH="/app/.venv/bin:$PATH" \

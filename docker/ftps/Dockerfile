@@ -1,6 +1,6 @@
 FROM alpine:3.22
 
-RUN apk add --no-cache vsftpd openssl
+RUN apk update && apk add --no-cache vsftpd openssl
 
 COPY vsftpd.conf /etc/vsftpd/vsftpd.conf
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
