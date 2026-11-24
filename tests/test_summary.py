@@ -104,15 +104,13 @@ def test_summary_database_error(
     assert not app.exception
 
 
-def test_rejected_studies_name_causing_series(tmp_path: Path) -> None:
-    """One rejected series rejects its whole folder and is named as the cause."""
+def test_rejected_studies_require_complete_latest_decisions(tmp_path: Path) -> None:
+    """Only completed studies with a latest rejected decision are rejected."""
     database = tmp_path / "reviews.sqlite3"
+    paths = [f"/dicoms/study1/{name}" for name in ("a.dcm", "b.dcm", "c.dcm")]
     for name, accepted in (
         ("a.dcm", True),
         ("b.dcm", False),
-        ("c.dcm", False),
-        ("b.dcm", False),
-        ("b.dcm", True),
     ):
         save_review(
             database,
@@ -123,7 +121,47 @@ def test_rejected_studies_name_causing_series(tmp_path: Path) -> None:
             use_case="Research",
             source_path=f"/dicoms/study1/{name}",
         )
-    assert rejected_studies(database, "Research") == {
-        str(Path("/dicoms/study1")): ["b.dcm", "c.dcm"],
+    assert rejected_studies(database, "Research", paths) == {}
+    save_review(
+        database,
+        filename="c.dcm",
+        dicom_data=b"x",
+        validator="Ada",
+        accepted=True,
+        use_case="Research",
+        source_path=paths[2],
+    )
+    assert rejected_studies(database, "Research", paths) == {
+        str(Path("/dicoms/study1")): ["b.dcm"],
     }
-    assert rejected_studies(database, "Other") == {}
+    assert rejected_studies(database, "Other", paths) == {}
+    save_review(
+        database,
+        filename="b.dcm",
+        dicom_data=b"x",
+        validator="Grace",
+        accepted=True,
+        use_case="Research",
+        source_path=paths[1],
+    )
+    assert rejected_studies(database, "Research", paths) == {}
+    assert len(review_history(database)) == 4  # noqa: PLR2004
+    save_review(
+        database,
+        filename="c.dcm",
+        dicom_data=b"x",
+        validator="Grace",
+        accepted=False,
+        use_case="Research",
+        source_path=paths[2],
+    )
+    assert rejected_studies(database, "Research", paths) == {
+        str(Path("/dicoms/study1")): ["c.dcm"],
+    }
+    assert (
+        rejected_studies(database, "Research", [*paths, "/dicoms/study1/new.dcm"]) == {}
+    )
+    assert rejected_studies(database, "Research", paths[:2]) == {
+        str(Path("/dicoms/study1")): ["c.dcm"],
+    }
+    assert rejected_studies(database, "Research", []) == {}

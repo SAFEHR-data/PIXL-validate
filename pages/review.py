@@ -52,22 +52,29 @@ def main() -> None:
 
     use_case = st.session_state["use_case"]
     directory = Path(st.session_state["directory"])
-    st.caption(f"Use case: {use_case} · Folder: {directory}")
+    st.caption(
+        f"Use case: {use_case} · Folder: {directory}\n\n"
+        "Study rejection is shown after all series in the folder are reviewed."
+    )
     show_review_message()
     database = Path(os.environ.get("REVIEW_DB", "outputs/reviews.sqlite3"))
     try:
         reviewed = reviewed_files(database, use_case)
-        rejected = rejected_studies(database, use_case)
+        paths = sorted(
+            path
+            for path in directory.rglob("*")
+            if path.is_file() and path.suffix.lower() == ".dcm"
+        )
+        rejected = rejected_studies(
+            database, use_case, (str(path.resolve()) for path in paths)
+        )
     except (sqlite3.Error, OSError) as exc:
         st.error(f"Could not load reviews: {exc}")
         return
     files = sorted(
         path.relative_to(directory).as_posix()
-        for path in directory.rglob("*")
-        if path.is_file()
-        and path.suffix.lower() == ".dcm"
-        and str(path.resolve()) not in reviewed
-        and str(path.resolve().parent) not in rejected
+        for path in paths
+        if str(path.resolve()) not in reviewed
     )
     show_rejected_studies(rejected, directory)
     if not files:
@@ -119,12 +126,7 @@ def main() -> None:
         else:
             decision = "Valid: No PID found" if accepted else "Invalid: PID found"
             st.session_state["review_message"] = (
-                f"Review saved: {filename} — {decision}."
-                + (
-                    ""
-                    if accepted
-                    else f" Study {(directory / filename).parent.name} is rejected."
-                ),
+                f"Review saved: {filename} — {decision}.",
                 accepted,
             )
             st.rerun()
