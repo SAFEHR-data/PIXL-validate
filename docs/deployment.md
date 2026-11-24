@@ -2,8 +2,7 @@
 
 The repository's Compose configuration is for local demonstration only. It
 starts the app and a test FTPS server; the FTPS server has public default
-credentials and a self-signed certificate. This is not a production deployment
-configuration.
+credentials and a self-signed certificate.
 
 ```mermaid
 flowchart LR
