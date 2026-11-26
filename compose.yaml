@@ -1,5 +1,5 @@
-# Local demo only: self-signed certificate and default credentials.
-# Override credentials with a .env file (see README).
+# Production deployment. Copy .env.sample to .env and set every value
+# (see docs/deployment.md).
 services:
   ftps:
     build:
@@ -13,7 +13,8 @@ services:
       FTP_USER_PASSWORD: ${FTP_USER_PASSWORD:-longpassword}
       FTP_PASV_ADDRESS: ${FTP_PASV_ADDRESS:-127.0.0.1}
     ports:
-      - "${FTP_PORT:-20021}:990"
+      # For security, only allow FTP access from the same machine
+      - "127.0.0.1:${FTP_PORT:-20021}:990"
       - "21100-21110:21100-21110"
     volumes:
       - ftps-uploads:/home/${FTP_USER_NAME:-pixl_user}
