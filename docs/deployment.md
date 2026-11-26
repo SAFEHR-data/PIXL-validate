@@ -47,6 +47,8 @@ must only be used for a local test. Its self-signed certificate is regenerated
 when the container starts, so configure the FTPS client to accept that
 certificate for localhost. Uploaded files are available under **Mounted
 folders** after the app reloads; the app mounts the upload volume read-only.
+DICOM files inside uploaded `.zip` files are reviewed in place, without
+extraction, and each zip is treated as one study.
 
 ## Data and shutdown
 

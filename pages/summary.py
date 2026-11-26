@@ -12,6 +12,7 @@ import streamlit as st
 
 from pixl_validate.reviews import review_history
 from pixl_validate.session import set_flash, show_flash
+from pixl_validate.sources import study_of
 
 
 def main() -> None:
@@ -43,7 +44,7 @@ def main() -> None:
 
     for row in records:
         row["Folder"] = (
-            Path(row["Source path"]).parent.as_posix() if row["Source path"] else ""
+            Path(study_of(row["Source path"])).as_posix() if row["Source path"] else ""
         )
     filters = {}
     for column, label in zip(
