@@ -21,7 +21,7 @@ services:
     restart: unless-stopped
 
   app:
-    build: 
+    build:
       context: .
       args:
         HTTP_PROXY: $HTTP_PROXY

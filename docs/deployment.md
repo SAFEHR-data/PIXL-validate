@@ -64,7 +64,7 @@ upload volume read-only.
 ## Data, backup, and shutdown
 
 Compose keeps FTPS uploads in the `ftps-uploads` volume and review/account
-databases in `pixl-reviews`. Back up `pixl-reviews` after full validation is completed; 
+databases in `pixl-reviews`. Back up `pixl-reviews` after full validation is completed;
 it holds every review decision and a copy of each reviewed file. The **Summary** page also
 offers a database download.
 
