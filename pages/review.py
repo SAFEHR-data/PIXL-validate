@@ -162,22 +162,24 @@ def show_preview(dataset: Dataset, display: DicomSeriesDisplay) -> None:
         text = (str(value).strip() if value is not None else "") or "Not available"
         st.subheader(f"{label}: {text}")
 
-    images_column, metadata_column = st.columns(2)
-    with images_column:
-        for index, caption in enumerate(("First image", "Last image")):
-            with st.container(border=True, height=IMAGE_PANEL_HEIGHT):
-                st.subheader(caption)
-                with st.container(
-                    height="stretch",
-                    horizontal_alignment="center",
-                    vertical_alignment="center",
-                ):
-                    if index < len(display.images):
-                        st.pyplot(display.images[index], clear_figure=True, width=360)
-                    else:
-                        st.markdown("# :material/image_not_supported:")
-                        st.markdown("Image not found")
-    with metadata_column, st.container(border=True, height=METADATA_PANEL_HEIGHT):
+    image_columns = st.columns(2)
+    for index, (column, caption) in enumerate(
+        zip(image_columns, ("First image", "Last image"), strict=True)
+    ):
+        with column, st.container(border=True, height=IMAGE_PANEL_HEIGHT):
+            st.subheader(caption)
+            with st.container(
+                height="stretch",
+                horizontal_alignment="center",
+                vertical_alignment="center",
+            ):
+                if index < len(display.images):
+                    st.pyplot(display.images[index], clear_figure=True, width=360)
+                else:
+                    st.markdown("# :material/image_not_supported:")
+                    st.markdown("Image not found")
+
+    with st.container(border=True, height=METADATA_PANEL_HEIGHT):
         st.subheader("DICOM metadata")
         st.dataframe(
             list(display.metadata[0].values()),
