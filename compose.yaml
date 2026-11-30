@@ -6,7 +6,7 @@ services:
       context: ./docker/ftps
       args:
         HTTP_PROXY: $HTTP_PROXY
-        HTTPS_PROXY: $HTTP_PROXY
+        HTTPS_PROXY: $HTTPS_PROXY
 
     environment:
       FTP_USER_NAME: ${FTP_USER_NAME:-pixl_user}
@@ -25,7 +25,7 @@ services:
       context: .
       args:
         HTTP_PROXY: $HTTP_PROXY
-        HTTPS_PROXY: $HTTP_PROXY
+        HTTPS_PROXY: $HTTPS_PROXY
     environment:
       DICOM_MOUNTS: /data/ftps
       SIGNUP_INVITE_CODE: ${SIGNUP_INVITE_CODE:-}
