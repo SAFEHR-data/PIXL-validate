@@ -15,8 +15,8 @@ services:
       FTP_PASV_ADDRESS: ${FTP_PASV_ADDRESS:-127.0.0.1}
     ports:
       # For security, only allow FTP access from the same machine
-      - "127.0.0.1:${FTP_PORT:-20021}:990"
-      - "127.0.0.1:21100-21110:21100-21110"
+      - "${LOCAL_IP}:${FTP_PORT:-20021}:990"
+      - "${LOCAL_IP}:21100-21110:21100-21110"
     volumes:
       - ftps-uploads:/home/${FTP_USER_NAME:-pixl_user}
     restart: unless-stopped
