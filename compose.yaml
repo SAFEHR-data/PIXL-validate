@@ -7,7 +7,8 @@ services:
       args:
         HTTP_PROXY: $HTTP_PROXY
         HTTPS_PROXY: $HTTPS_PROXY
-
+    # Run tini as PID 1 so vsftpd isn't PID 1.
+    init: true
     environment:
       FTP_USER_NAME: ${FTP_USER_NAME:-pixl_user}
       FTP_USER_PASSWORD: ${FTP_USER_PASSWORD:-longpassword}
