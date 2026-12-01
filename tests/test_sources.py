@@ -2,6 +2,7 @@
 """Read DICOM files from folders, including in memory from zip archives."""
 
 import os
+import struct
 import zipfile
 from pathlib import Path
 
@@ -19,6 +20,23 @@ def make_zip(path: Path, members: dict[str, bytes]) -> Path:
     return path
 
 
+def update_member_header(
+    archive_path: Path, *, flag_bits: int | None = None, compression: int | None = None
+) -> None:
+    """Change ZIP metadata in both headers for a single-member archive."""
+    with zipfile.ZipFile(archive_path) as archive:
+        info = archive.getinfo("blocked.dcm")
+    data = bytearray(archive_path.read_bytes())
+    central_header = data.index(b"PK\x01\x02")
+    if flag_bits is not None:
+        struct.pack_into("<H", data, info.header_offset + 6, flag_bits)
+        struct.pack_into("<H", data, central_header + 8, flag_bits)
+    if compression is not None:
+        struct.pack_into("<H", data, info.header_offset + 8, compression)
+        struct.pack_into("<H", data, central_header + 10, compression)
+    archive_path.write_bytes(data)
+
+
 def test_folder_lists_loose_files_and_zip_members(tmp_path: Path) -> None:
     """List nested .dcm files and every zip's .dcm members under one folder."""
     (tmp_path / "loose").mkdir()
@@ -33,6 +51,26 @@ def test_folder_lists_loose_files_and_zip_members(tmp_path: Path) -> None:
     assert read_dicom(tmp_path, "loose/a.dcm") == b"loose"
     assert read_dicom(tmp_path, "b.zip/series/1.dcm") == b"b1"
     assert read_dicom(tmp_path, "site/C.ZIP/2.DCM") == b"c2"
+
+
+@pytest.mark.parametrize(
+    ("flag_bits", "compression"),
+    [
+        pytest.param(1, None, id="encrypted"),
+        pytest.param(None, 9, id="deflate64"),
+    ],
+)
+def test_unreadable_zip_members_are_reported(
+    tmp_path: Path, flag_bits: int | None, compression: int | None
+) -> None:
+    """Do not queue encrypted or unsupported-compression DICOM members."""
+    archive = make_zip(tmp_path / "blocked.zip", {"blocked.dcm": b"data"})
+    update_member_header(archive, flag_bits=flag_bits, compression=compression)
+
+    listing = list_dicoms(tmp_path)
+
+    assert listing.names == []
+    assert listing.unreadable == [archive]
 
 
 def test_each_zip_is_one_study(tmp_path: Path) -> None:

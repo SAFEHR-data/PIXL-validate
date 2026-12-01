@@ -138,7 +138,8 @@ def review_sources(directory: Path) -> dict[str, str]:
     listing = list_dicoms(directory)
     if listing.unreadable:
         st.warning(
-            "Some zip files could not be read (they may still be uploading): "
+            "Some zip files were unreadable (possibly incomplete, encrypted, "
+            "or using unsupported compression): "
             + ", ".join(map(str, listing.unreadable))
         )
     return {name: source_path(directory, name) for name in listing.names}

@@ -16,6 +16,14 @@ from pathlib import Path, PurePosixPath
 
 DEFAULT_MAX_DICOM_BYTES = 2 * 1024**3
 
+_SUPPORTED_ZIP_COMPRESSION = {
+    zipfile.ZIP_STORED,
+    zipfile.ZIP_DEFLATED,
+    zipfile.ZIP_BZIP2,
+    zipfile.ZIP_LZMA,
+    zipfile.ZIP_ZSTANDARD,
+}
+
 
 @dataclass(kw_only=True)
 class DicomListing:
@@ -54,11 +62,21 @@ def _open_zip(archive: Path) -> zipfile.ZipFile:
 
 def _zip_members(archive: Path) -> list[str]:
     with _open_zip(archive) as zipped:
-        return [
-            info.filename
-            for info in zipped.infolist()
-            if not info.is_dir() and _safe_member(info.filename)
-        ]
+        members = []
+        for info in zipped.infolist():
+            if info.is_dir() or not _safe_member(info.filename):
+                continue
+            if info.flag_bits & 0x1:
+                msg = f"Encrypted DICOM member {info.filename} in {archive}"
+                raise ValueError(msg)
+            if info.compress_type not in _SUPPORTED_ZIP_COMPRESSION:
+                msg = (
+                    f"Unsupported compression for DICOM member "
+                    f"{info.filename} in {archive}"
+                )
+                raise ValueError(msg)
+            members.append(info.filename)
+        return members
 
 
 def list_dicoms(source: Path) -> DicomListing:

@@ -81,7 +81,8 @@ def mounted_folder() -> Path | None:
         )
     if unreadable_zips:
         st.warning(
-            "Some zip files could not be read (they may still be uploading): "
+            "Some zip files were unreadable (possibly incomplete, encrypted, "
+            "or using unsupported compression): "
             + ", ".join(map(str, unreadable_zips))
         )
     if not available:
