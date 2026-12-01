@@ -82,8 +82,7 @@ def mounted_folder() -> Path | None:
     if unreadable_zips:
         st.warning(
             "Some zip files were unreadable (possibly incomplete, encrypted, "
-            "or using unsupported compression): "
-            + ", ".join(map(str, unreadable_zips))
+            "or using unsupported compression): " + ", ".join(map(str, unreadable_zips))
         )
     if not available:
         st.info("No readable DICOM files found in the configured mounts.")
