@@ -1,30 +1,32 @@
-# Local demo only: self-signed certificate and default credentials.
-# Override credentials with a .env file (see README).
+# Production deployment. Copy .env.sample to .env and set every value
+# (see docs/deployment.md).
 services:
   ftps:
     build:
       context: ./docker/ftps
       args:
         HTTP_PROXY: $HTTP_PROXY
-        HTTPS_PROXY: $HTTP_PROXY
-
+        HTTPS_PROXY: $HTTPS_PROXY
+    # Run tini as PID 1 so vsftpd isn't PID 1.
+    init: true
     environment:
       FTP_USER_NAME: ${FTP_USER_NAME:-pixl_user}
       FTP_USER_PASSWORD: ${FTP_USER_PASSWORD:-longpassword}
       FTP_PASV_ADDRESS: ${FTP_PASV_ADDRESS:-127.0.0.1}
     ports:
-      - "${FTP_PORT:-20021}:990"
-      - "21100-21110:21100-21110"
+      # For security, only allow FTP access from the same machine
+      - "${LOCAL_IP}:${FTP_PORT:-20021}:990"
+      - "${LOCAL_IP}:21100-21110:21100-21110"
     volumes:
       - ftps-uploads:/home/${FTP_USER_NAME:-pixl_user}
     restart: unless-stopped
 
   app:
-    build: 
+    build:
       context: .
       args:
         HTTP_PROXY: $HTTP_PROXY
-        HTTPS_PROXY: $HTTP_PROXY
+        HTTPS_PROXY: $HTTPS_PROXY
     environment:
       DICOM_MOUNTS: /data/ftps
       SIGNUP_INVITE_CODE: ${SIGNUP_INVITE_CODE:-}
