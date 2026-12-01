@@ -63,6 +63,6 @@ nested sequences are summarized by item count.
 
 - [Set up a local review](docs/setup.md)
 - [Review files and view results](docs/reviewing.md)
-- [Run the local Docker Compose demo](docs/deployment.md)
+- [Deploy with Docker Compose](docs/deployment.md)
 - [Contribute and run checks](docs/contributing.md)
 - [API reference](docs/api.md)
