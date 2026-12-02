@@ -55,6 +55,31 @@ def test_empty_mounts_are_available_as_an_option(
     assert not app.exception
 
 
+def test_jpeg_ls_dicom_in_zip_can_be_reviewed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Decode a JPEG-LS DICOM member through the mounted ZIP review flow."""
+    mount = tmp_path / "mount"
+    mount.mkdir()
+    sample = data.get_testdata_file("MR_small_jpeg_ls_lossless.dcm", download=False)
+    assert isinstance(sample, str)
+    with zipfile.ZipFile(mount / "study.zip", "w") as archive:
+        archive.write(sample, "series/image.dcm")
+    monkeypatch.setenv("DICOM_MOUNTS", str(mount))
+    monkeypatch.setenv("DICOM_DIR", str(tmp_path / "examples"))
+    monkeypatch.setenv("REVIEW_DB", str(tmp_path / "reviews.sqlite3"))
+
+    app = authenticated_app(15)
+    app.radio[0].set_value("Mounted folders").run()
+    app.text_input[0].input("Research")
+    app.button[0].click().run()
+
+    assert app.selectbox[0].options == ["study.zip/series/image.dcm"]
+    assert len(app.get("image")) == 1
+    assert not app.error
+    assert not app.exception
+
+
 def test_directory_of_zips_is_reviewed_as_studies(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
+from pydicom import data, dcmread
 from pydicom.dataset import Dataset, FileMetaDataset
 from pydicom.pixels.utils import pixel_array
 from pydicom.uid import ExplicitVRLittleEndian
@@ -93,6 +94,17 @@ def test_multiframe_endpoints_only() -> None:
     assert [call.kwargs["index"] for call in decode.call_args_list] == [0, 2]
     assert preview.last_image is not None
     np.testing.assert_array_equal(preview.last_image.pixels, [[12]])
+
+
+def test_jpeg_ls_pixels_match_uncompressed_sample() -> None:
+    """Decode the lossless JPEG-LS sample without changing its pixel values."""
+    compressed = data.get_testdata_file("MR_small_jpeg_ls_lossless.dcm", download=False)
+    original = data.get_testdata_file("MR_small.dcm", download=False)
+    assert isinstance(compressed, str)
+    assert isinstance(original, str)
+    preview = build_series_preview([dcmread(compressed)])
+    assert preview.first_image is not None
+    np.testing.assert_array_equal(preview.first_image.pixels, pixel_array(original))
 
 
 def test_empty_and_metadata_only_series() -> None:

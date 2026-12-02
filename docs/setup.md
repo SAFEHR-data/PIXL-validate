@@ -57,6 +57,9 @@ Select a folder, enter a use case, and choose **Start reviewing**. The saved
 use case is reused for that folder; choose **Edit use case** to change it.
 Use case names are case-sensitive.
 
+The installed app includes JPEG and JPEG-LS pixel decoders. Other DICOM transfer
+syntaxes may require additional decoder support.
+
 ## Local data and accounts
 
 By default, review decisions and copies of reviewed DICOM files are stored in
