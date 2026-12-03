@@ -57,8 +57,10 @@ Select a folder, enter a use case, and choose **Start reviewing**. The saved
 use case is reused for that folder; choose **Edit use case** to change it.
 Use case names are case-sensitive.
 
-The installed app includes JPEG and JPEG-LS pixel decoders. Other DICOM transfer
-syntaxes may require additional decoder support.
+The installed app includes decoders for JPEG, JPEG-LS, JPEG 2000, and HTJ2K
+pixel data. RLE Lossless is decoded by pydicom. JPEG XL and video transfer
+syntaxes are not currently supported; other transfer syntaxes may also require
+additional decoder support.
 
 ## Local data and accounts
 

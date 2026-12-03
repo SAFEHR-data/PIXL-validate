@@ -8,8 +8,15 @@ import numpy as np
 import pytest
 from pydicom import data, dcmread
 from pydicom.dataset import Dataset, FileMetaDataset
+from pydicom.pixels import get_decoder
 from pydicom.pixels.utils import pixel_array
-from pydicom.uid import ExplicitVRLittleEndian
+from pydicom.uid import (
+    HTJ2K,
+    UID,
+    ExplicitVRLittleEndian,
+    HTJ2KLossless,
+    HTJ2KLosslessRPCL,
+)
 
 from dicom.extract_data import (
     DicomPreviewError,
@@ -105,6 +112,41 @@ def test_jpeg_ls_pixels_match_uncompressed_sample() -> None:
     preview = build_series_preview([dcmread(compressed)])
     assert preview.first_image is not None
     np.testing.assert_array_equal(preview.first_image.pixels, pixel_array(original))
+
+
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "MR_small_RLE.dcm",
+        "MR_small_jp2klossless.dcm",
+        "SC_rgb_jpeg.dcm",
+        "SC_rgb_jpeg_gdcm.dcm",
+    ],
+)
+def test_common_compressed_transfer_syntaxes_decode(filename: str) -> None:
+    """Decode RLE, JPEG, and JPEG 2000 samples in a series preview."""
+    path = data.get_testdata_file(filename, download=False)
+    assert isinstance(path, str)
+    preview = build_series_preview([dcmread(path)])
+    assert preview.first_image is not None
+    assert preview.first_image.pixels.size
+
+
+@pytest.mark.parametrize(
+    "filename",
+    ["MR_small_jp2klossless.dcm", "SC_rgb_jpeg.dcm", "SC_rgb_jpeg_gdcm.dcm"],
+)
+def test_pylibjpeg_plugin_decodes_samples(filename: str) -> None:
+    """Exercise the bundled JPEG and JPEG 2000 pylibjpeg plugins directly."""
+    path = data.get_testdata_file(filename, download=False)
+    assert isinstance(path, str)
+    assert pixel_array(dcmread(path), decoding_plugin="pylibjpeg").size
+
+
+@pytest.mark.parametrize("uid", [HTJ2KLossless, HTJ2KLosslessRPCL, HTJ2K])
+def test_htj2k_decoder_is_available(uid: UID) -> None:
+    """Register a decoder for each DICOM HTJ2K transfer syntax."""
+    assert get_decoder(uid).is_available
 
 
 def test_empty_and_metadata_only_series() -> None:
