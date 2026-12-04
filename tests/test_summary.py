@@ -43,6 +43,13 @@ def test_summary_filters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     assert [metric.value for metric in app.metric] == ["3", "2", "1", "66.7%"]
     assert len(app.dataframe[1].value) == 3  # noqa: PLR2004
     assert "dicom_data" not in app.dataframe[1].value.columns
+    assert {
+        "Manufacturer",
+        "Study UID",
+        "Modality",
+        "Series number",
+        "Series description",
+    } <= set(app.dataframe[1].value.columns)
     assert app.dataframe[1].value["Notes"].to_list() == ["Checked"] * 3
     app.multiselect[0].select("Research").run()
     assert [metric.value for metric in app.metric] == ["2", "1", "1", "50.0%"]

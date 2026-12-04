@@ -30,7 +30,9 @@ flowchart TD
    notes before saving the decision.
 
 The app records the signed-in username, use case, file path, decision, notes,
-timestamp, and a copy of the DICOM file in SQLite. A file already reviewed by
+timestamp, and a copy of the DICOM file in SQLite. It also stores the file's
+Manufacturer, Study Instance UID, Modality, Series Number, and Series
+Description tags, which appear on the Summary page and in the CSV download. A file already reviewed by
 any reviewer is not offered again for that use case.
 
 The prototype treats each DICOM file as one series and its containing folder

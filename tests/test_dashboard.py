@@ -298,8 +298,9 @@ def test_legacy_database_migration(tmp_path: Path) -> None:
     assert reviewed_files(database, "Other") == set()
     with closing(sqlite3.connect(database)) as connection:
         assert connection.execute(
-            "SELECT filename, use_case FROM reviews ORDER BY rowid",
-        ).fetchall() == [("old.dcm", ""), ("new.dcm", "Research")]
+            "SELECT filename, use_case, manufacturer, study_instance_uid "
+            "FROM reviews ORDER BY rowid",
+        ).fetchall() == [("old.dcm", "", "", ""), ("new.dcm", "Research", "", "")]
 
 
 def test_folder_settings_persist_before_decisions(review_files: Path) -> None:
