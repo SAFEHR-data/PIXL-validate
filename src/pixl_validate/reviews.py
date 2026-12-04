@@ -10,6 +10,8 @@ from pathlib import Path
 from pydicom import Dataset, dcmread
 from pydicom.errors import InvalidDicomError
 
+from pixl_validate.build_info import app_version
+
 # DICOM metadata stored with each review.
 DICOM_TAGS = {
     "manufacturer": "Manufacturer",
@@ -66,7 +68,7 @@ def save_review(  # noqa: PLR0913 - Keep the stored fields explicit at the call 
             """,
         )
         columns = {row[1] for row in connection.execute("PRAGMA table_info(reviews)")}
-        for column in ("use_case", "source_path", *DICOM_TAGS):
+        for column in ("use_case", "source_path", *DICOM_TAGS, "app_version"):
             if column not in columns:
                 connection.execute(
                     f"ALTER TABLE reviews ADD COLUMN {column} TEXT NOT NULL DEFAULT ''",
@@ -76,11 +78,11 @@ def save_review(  # noqa: PLR0913 - Keep the stored fields explicit at the call 
             INSERT INTO reviews
                 (filename, dicom_data, validator, accepted, notes,
                  use_case, source_path, manufacturer, study_instance_uid,
-                 modality, series_number, series_description)
+                 modality, series_number, series_description, app_version)
             VALUES
                 (:filename, :dicom_data, :validator, :accepted, :notes,
                  :use_case, :source_path, :manufacturer, :study_instance_uid,
-                 :modality, :series_number, :series_description)
+                 :modality, :series_number, :series_description, :app_version)
             """,
             {
                 "filename": filename,
@@ -91,6 +93,7 @@ def save_review(  # noqa: PLR0913 - Keep the stored fields explicit at the call 
                 "use_case": use_case,
                 "source_path": source_path,
                 **dicom_metadata(dicom_data),
+                "app_version": app_version(),
             },
         )
 
@@ -180,6 +183,7 @@ def review_history(database: Path) -> list[dict[str, str]]:
             ("series_number", "Series number"),
             ("series_description", "Series description"),
             ("reviewed_at", "Reviewed at (UTC)"),
+            ("app_version", "App version"),
         ):
             expression = column if column in columns else "''"
             fields.append(f'{expression} AS "{label}"')
