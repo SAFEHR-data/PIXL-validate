@@ -3,11 +3,14 @@
 
 import sqlite3
 from contextlib import closing
+from io import BytesIO
 from pathlib import Path
 
+import pyarrow.parquet as pq
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from pages.summary import reviews_parquet
 from pixl_validate.reviews import rejected_studies, review_history, save_review
 from tests.test_support import authenticated_app
 
@@ -67,6 +70,12 @@ def test_summary_filters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     app.multiselect[2].select("Grace").run()
     assert [metric.value for metric in app.metric] == ["1", "1", "0", "100.0%"]
     assert not app.exception
+
+
+def test_parquet_download() -> None:
+    """The Parquet download reads back as the same review rows."""
+    rows = [{"Study": "a", "Notes": "Checked"}]
+    assert pq.read_table(BytesIO(reviews_parquet(rows))).to_pylist() == rows
 
 
 def test_empty_summary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

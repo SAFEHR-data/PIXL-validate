@@ -1392,6 +1392,7 @@ source = { editable = "." }
 dependencies = [
     { name = "matplotlib" },
     { name = "numpy" },
+    { name = "pyarrow" },
     { name = "pydicom" },
     { name = "streamlit", extra = ["auth"] },
 ]
@@ -1421,6 +1422,7 @@ test = [
 requires-dist = [
     { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "numpy", specifier = ">=2.5.4" },
+    { name = "pyarrow", specifier = ">=26.0.0" },
     { name = "pydicom", specifier = ">=3.0.2" },
     { name = "streamlit", extras = ["auth"], specifier = ">=1.66.1" },
 ]
