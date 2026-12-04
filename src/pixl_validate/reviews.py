@@ -26,7 +26,7 @@ def dicom_metadata(dicom_data: bytes) -> dict[str, str]:
     """Read the stored DICOM tags; any tag that cannot be read becomes ''."""
     try:
         dataset = dcmread(BytesIO(dicom_data), stop_before_pixels=True)
-    except (InvalidDicomError, OSError, ValueError):
+    except InvalidDicomError, OSError, ValueError:
         dataset = Dataset()
     metadata = {}
     for column, keyword in DICOM_TAGS.items():
