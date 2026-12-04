@@ -14,7 +14,7 @@ def app_version() -> str:
         return "unknown"
     try:
         result = subprocess.run(  # noqa: S603 - fixed git command, no user input.
-            [git, "rev-parse", "HEAD"],
+            [git, "describe", "--tags", "--always"],
             capture_output=True,
             text=True,
             check=True,
