@@ -51,6 +51,7 @@ def test_summary_filters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         "Series description",
     } <= set(app.dataframe[1].value.columns)
     assert app.dataframe[1].value["Notes"].to_list() == ["Checked"] * 3
+    assert app.dataframe[1].value["Study"].to_list() == ["b", "a", "a"]
     app.multiselect[0].select("Research").run()
     assert [metric.value for metric in app.metric] == ["2", "1", "1", "50.0%"]
     assert app.dataframe[0].value["Use case"].to_list() == ["Research"]

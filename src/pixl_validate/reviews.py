@@ -165,6 +165,7 @@ def review_history(database: Path) -> list[dict[str, str]]:
             return []
         fields = [
             "rowid AS 'Review ID'",
+            "'' AS Study",  # placeholder
             "filename AS File",
             "validator AS Reviewer",
             "CASE accepted WHEN 1 THEN 'Accepted' ELSE 'Rejected' END AS Decision",
@@ -183,7 +184,10 @@ def review_history(database: Path) -> list[dict[str, str]]:
             expression = column if column in columns else "''"
             fields.append(f'{expression} AS "{label}"')
         query = "SELECT " + ", ".join(fields) + " FROM reviews ORDER BY rowid DESC"  # noqa: S608 - Fixed column names only.
-        return [
-            {key: str(row[key]) for key in row.keys()}  # noqa: SIM118 - sqlite3.Row iterates over values.
+        records = [
+            {key: str(value) for key, value in dict(row).items()}
             for row in connection.execute(query)
         ]
+    for record in records:
+        record["Study"] = Path(record["Source path"]).parent.name
+    return records
