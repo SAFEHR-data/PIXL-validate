@@ -6,6 +6,7 @@ from pathlib import Path
 
 import streamlit as st
 
+from pixl_validate.sources import list_dicoms
 from pixl_validate.uploads import save_uploads
 
 
@@ -46,7 +47,7 @@ def uploaded_folder() -> Path | None:
 
 
 def mounted_folder() -> Path | None:
-    """Offer configured mounts that contain readable DICOM files."""
+    """Offer mounts with loose DICOM files and each folder of zipped studies."""
     mounts = [
         Path(value).expanduser().resolve()
         for value in os.environ.get("DICOM_MOUNTS", "").split(os.pathsep)
@@ -54,24 +55,34 @@ def mounted_folder() -> Path | None:
     ]
     available = []
     unavailable = []
+    unreadable_zips = []
     for mount in mounts:
         if not mount.is_dir():
             unavailable.append(mount)
             continue
         try:
-            has_dicoms = any(
-                path.is_file() and path.suffix.lower() == ".dcm"
-                for path in mount.rglob("*")
-            )
+            listing = list_dicoms(mount)
         except OSError:
             unavailable.append(mount)
-        else:
-            if has_dicoms:
-                available.append(mount)
+            continue
+        unreadable_zips.extend(listing.unreadable)
+        if listing.loose:
+            available.append(mount)
+        # Each folder of zipped studies, such as one extract, is its own choice.
+        available.extend(
+            folder
+            for folder in sorted({archive.parent for archive in listing.archives})
+            if folder not in available
+        )
     if unavailable:
         st.warning(
             "Some configured mount folders are missing or unreadable: "
             + ", ".join(map(str, unavailable))
+        )
+    if unreadable_zips:
+        st.warning(
+            "Some zip files were unreadable (possibly incomplete, encrypted, "
+            "or using unsupported compression): " + ", ".join(map(str, unreadable_zips))
         )
     if not available:
         st.info("No readable DICOM files found in the configured mounts.")

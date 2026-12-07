@@ -1,7 +1,9 @@
 # Deploy with Docker Compose
 
-The repository's `compose.yaml` used for GAE deployment. It runs the
-review app and an FTPS server that sites use to upload DICOM data.
+The repository's Compose configuration supports local demonstration and GAE
+deployment. It runs the review app and an FTPS server for uploading DICOM data.
+The FTPS server has public default credentials and a self-signed certificate;
+do not use those defaults for a production deployment.
 
 ```mermaid
 flowchart LR
@@ -43,8 +45,10 @@ To deploy a new version, pull the changes and run
 ## Upload DICOM data over FTPS
 
 The FTPS server uses implicit FTPS (TLS from connection start, not SFTP).
-Connect to the host on `FTP_PORT` with the credentials from `.env`, in passive
-mode, using passive ports `21100-21110`.
+Connect to the host on `FTP_PORT` (default `20021`) with the credentials from
+`.env` (or the demo defaults if not overridden), in passive mode, using passive
+ports `21100-21110`. Without overrides, the demo credentials are
+`pixl_user` / `longpassword`; these public values are only for a local test.
 
 The server generates a new self-signed certificate (for `localhost`, valid
 30 days) each time the container starts, so clients must be configured to
@@ -56,10 +60,10 @@ docker compose exec ftps openssl x509 -noout -fingerprint -sha256 \
     -in /etc/ssl/ftps/server.crt
 ```
 
-Upload each extract as its own folder. After the app reloads, the uploads appear under
-**Mounted folders**: each folder of zips is listed separately, and each zip is
-treated as one study and read in place without extraction. The app mounts the
-upload volume read-only.
+Upload each extract as its own folder. After the app reloads, the uploads appear
+under **Mounted folders**: each folder of zips is listed separately, and each
+zip is treated as one study. DICOM files inside uploaded `.zip` files are read
+in place without extraction; the app mounts the upload volume read-only.
 
 ## Data, backup, and shutdown
 

@@ -43,9 +43,24 @@ On **Setup**, choose one of these sources:
   DICOM_MOUNTS=/srv/test-dicoms make app
   ```
 
+  Each folder under a mount that contains `.zip` files with `.dcm` files (for
+  example, one extract uploaded over FTPS) is also listed. Its review queue
+  includes the zips in that folder and its subfolders, named by the zip path
+  and member (for example `site/study-1.zip/series/1.dcm`). Each zip is treated as one study, so a
+  rejected series rejects its whole zip. Files are read from the zip in memory
+  as you review them, so nothing is extracted and mounts can stay read-only. Zips that cannot be read
+  (for example, still uploading, encrypted, or using Deflate64 compression) are
+  reported in a warning. `MAX_DICOM_BYTES` (default 2 GiB) limits the
+  uncompressed size of a single zipped DICOM file.
+
 Select a folder, enter a use case, and choose **Start reviewing**. The saved
 use case is reused for that folder; choose **Edit use case** to change it.
 Use case names are case-sensitive.
+
+The installed app includes decoders for JPEG, JPEG-LS, JPEG 2000, and HTJ2K
+pixel data. RLE Lossless is decoded by pydicom. JPEG XL and video transfer
+syntaxes are not currently supported; other transfer syntaxes may also require
+additional decoder support.
 
 ## Local data and accounts
 

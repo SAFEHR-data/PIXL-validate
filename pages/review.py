@@ -18,6 +18,7 @@ from dicom.extract_data import (
 )
 from pixl_validate.reviews import rejected_studies, reviewed_files, save_review
 from pixl_validate.session import set_flash, show_flash
+from pixl_validate.sources import list_dicoms, read_dicom, source_path
 
 IMAGE_PANEL_HEIGHT = 400
 # Streamlit's default small vertical gap is 1rem (16px).
@@ -60,22 +61,12 @@ def main() -> None:
     database = Path(os.environ.get("REVIEW_DB", "outputs/reviews.sqlite3"))
     try:
         reviewed = reviewed_files(database, use_case)
-        paths = sorted(
-            path
-            for path in directory.rglob("*")
-            if path.is_file() and path.suffix.lower() == ".dcm"
-        )
-        rejected = rejected_studies(
-            database, use_case, (str(path.resolve()) for path in paths)
-        )
-    except (sqlite3.Error, OSError) as exc:
+        sources = review_sources(directory)
+        rejected = rejected_studies(database, use_case, sources.values())
+    except (sqlite3.Error, OSError, ValueError) as exc:
         st.error(f"Could not load reviews: {exc}")
         return
-    files = sorted(
-        path.relative_to(directory).as_posix()
-        for path in paths
-        if str(path.resolve()) not in reviewed
-    )
+    files = [name for name, path in sources.items() if path not in reviewed]
     show_rejected_studies(rejected, directory)
     if not files:
         st.info(f"No unreviewed DICOM files in {directory} for this use case.")
@@ -86,7 +77,7 @@ def main() -> None:
         return
 
     try:
-        dicom_data = (directory / filename).read_bytes()
+        dicom_data = read_dicom(directory, filename)
         dataset = dcmread(BytesIO(dicom_data))
         preview = build_series_preview([dataset], order_key=None)
         display = render_series_preview(preview)
@@ -119,7 +110,7 @@ def main() -> None:
                 accepted=accepted,
                 notes=notes,
                 use_case=use_case,
-                source_path=str((directory / filename).resolve()),
+                source_path=sources[filename],
             )
         except (sqlite3.Error, OSError) as exc:
             st.error(f"Could not save your review: {exc}")
@@ -140,6 +131,18 @@ def show_review_message() -> None:
             st.success(message)
         else:
             st.error(message)
+
+
+def review_sources(directory: Path) -> dict[str, str]:
+    """Map each DICOM name, including zip members, to its recorded source path."""
+    listing = list_dicoms(directory)
+    if listing.unreadable:
+        st.warning(
+            "Some zip files were unreadable (possibly incomplete, encrypted, "
+            "or using unsupported compression): "
+            + ", ".join(map(str, listing.unreadable))
+        )
+    return {name: source_path(directory, name) for name in listing.names}
 
 
 def show_rejected_studies(rejected: dict[str, list[str]], directory: Path) -> None:
