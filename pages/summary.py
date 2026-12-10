@@ -5,9 +5,11 @@ import csv
 import os
 import sqlite3
 from contextlib import closing
-from io import StringIO
+from io import BytesIO, StringIO
 from pathlib import Path
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import streamlit as st
 
 from pixl_validate.reviews import review_history
@@ -103,7 +105,8 @@ def show_downloads(database: Path) -> None:
         st.error(f"Could not prepare downloads: {exc}")
         return
     csv_bytes = reviews_csv(records)
-    database_column, csv_column = st.columns(2)
+    parquet_bytes = reviews_parquet(records)
+    database_column, csv_column, parquet_column = st.columns(3)
     database_column.download_button(
         "Download database (.db)",
         data=database_bytes,
@@ -118,6 +121,20 @@ def show_downloads(database: Path) -> None:
         mime="text/csv",
         width="stretch",
     )
+    parquet_column.download_button(
+        "Download review data (.parquet)",
+        data=parquet_bytes,
+        file_name="pixl-reviews.parquet",
+        mime="application/vnd.apache.parquet",
+        width="stretch",
+    )
+
+
+def reviews_parquet(records: list[dict[str, str]]) -> bytes:
+    """Encode review metadata as Parquet without binary DICOM payloads."""
+    output = BytesIO()
+    pq.write_table(pa.Table.from_pylist(records), output)
+    return output.getvalue()
 
 
 def reviews_csv(records: list[dict[str, str]]) -> bytes:

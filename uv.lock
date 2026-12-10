@@ -1392,6 +1392,7 @@ source = { editable = "." }
 dependencies = [
     { name = "matplotlib" },
     { name = "numpy" },
+    { name = "pyarrow" },
     { name = "pydicom" },
     { name = "pylibjpeg" },
     { name = "pylibjpeg-libjpeg" },
@@ -1424,6 +1425,7 @@ test = [
 requires-dist = [
     { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "numpy", specifier = ">=2.5.4" },
+    { name = "pyarrow", specifier = ">=26.0.0" },
     { name = "pydicom", specifier = ">=3.0.2" },
     { name = "pylibjpeg", specifier = ">=2.0" },
     { name = "pylibjpeg-libjpeg", specifier = ">=2.1" },

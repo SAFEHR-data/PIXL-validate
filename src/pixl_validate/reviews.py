@@ -4,9 +4,36 @@
 import sqlite3
 from collections.abc import Iterable
 from contextlib import closing
+from io import BytesIO
 from pathlib import Path
 
+from pydicom import Dataset, dcmread
+from pydicom.errors import InvalidDicomError
+
+from pixl_validate.build_info import app_version
 from pixl_validate.sources import study_of
+
+# DICOM metadata stored with each review.
+DICOM_TAGS = {
+    "manufacturer": "Manufacturer",
+    "study_instance_uid": "StudyInstanceUID",
+    "modality": "Modality",
+    "series_number": "SeriesNumber",
+    "series_description": "SeriesDescription",
+}
+
+
+def dicom_metadata(dicom_data: bytes) -> dict[str, str]:
+    """Read the stored DICOM tags; any tag that cannot be read becomes ''."""
+    try:
+        dataset = dcmread(BytesIO(dicom_data), stop_before_pixels=True)
+    except InvalidDicomError, OSError, ValueError:
+        dataset = Dataset()
+    metadata = {}
+    for column, keyword in DICOM_TAGS.items():
+        value = dataset.get(keyword)
+        metadata[column] = "" if value is None else str(value)
+    return metadata
 
 
 def save_review(  # noqa: PLR0913 - Keep the stored fields explicit at the call site.
@@ -20,7 +47,7 @@ def save_review(  # noqa: PLR0913 - Keep the stored fields explicit at the call 
     use_case: str = "",
     source_path: str = "",
 ) -> None:
-    """Append a decision and a copy of the reviewed file to a SQLite database."""
+    """Append a decision, a copy of the reviewed file, and its DICOM metadata."""
     validator = validator.strip()
     if not validator:
         msg = "A validator name is required."
@@ -42,7 +69,7 @@ def save_review(  # noqa: PLR0913 - Keep the stored fields explicit at the call 
             """,
         )
         columns = {row[1] for row in connection.execute("PRAGMA table_info(reviews)")}
-        for column in ("use_case", "source_path"):
+        for column in ("use_case", "source_path", *DICOM_TAGS, "app_version"):
             if column not in columns:
                 connection.execute(
                     f"ALTER TABLE reviews ADD COLUMN {column} TEXT NOT NULL DEFAULT ''",
@@ -51,10 +78,24 @@ def save_review(  # noqa: PLR0913 - Keep the stored fields explicit at the call 
             """
             INSERT INTO reviews
                 (filename, dicom_data, validator, accepted, notes,
-                 use_case, source_path)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+                 use_case, source_path, manufacturer, study_instance_uid,
+                 modality, series_number, series_description, app_version)
+            VALUES
+                (:filename, :dicom_data, :validator, :accepted, :notes,
+                 :use_case, :source_path, :manufacturer, :study_instance_uid,
+                 :modality, :series_number, :series_description, :app_version)
             """,
-            (filename, dicom_data, validator, accepted, notes, use_case, source_path),
+            {
+                "filename": filename,
+                "dicom_data": dicom_data,
+                "validator": validator,
+                "accepted": accepted,
+                "notes": notes,
+                "use_case": use_case,
+                "source_path": source_path,
+                **dicom_metadata(dicom_data),
+                "app_version": app_version(),
+            },
         )
 
 
@@ -127,6 +168,7 @@ def review_history(database: Path) -> list[dict[str, str]]:
             return []
         fields = [
             "rowid AS 'Review ID'",
+            "'' AS Study",  # placeholder
             "filename AS File",
             "validator AS Reviewer",
             "CASE accepted WHEN 1 THEN 'Accepted' ELSE 'Rejected' END AS Decision",
@@ -135,12 +177,21 @@ def review_history(database: Path) -> list[dict[str, str]]:
         for column, label in (
             ("use_case", "Use case"),
             ("source_path", "Source path"),
+            ("manufacturer", "Manufacturer"),
+            ("study_instance_uid", "Study UID"),
+            ("modality", "Modality"),
+            ("series_number", "Series number"),
+            ("series_description", "Series description"),
             ("reviewed_at", "Reviewed at (UTC)"),
+            ("app_version", "App version"),
         ):
             expression = column if column in columns else "''"
             fields.append(f'{expression} AS "{label}"')
         query = "SELECT " + ", ".join(fields) + " FROM reviews ORDER BY rowid DESC"  # noqa: S608 - Fixed column names only.
-        return [
-            {key: str(row[key]) for key in row.keys()}  # noqa: SIM118 - sqlite3.Row iterates over values.
+        records = [
+            {key: str(value) for key, value in dict(row).items()}
             for row in connection.execute(query)
         ]
+    for record in records:
+        record["Study"] = Path(record["Source path"]).parent.name
+    return records
