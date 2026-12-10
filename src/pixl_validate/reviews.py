@@ -11,6 +11,7 @@ from pydicom import Dataset, dcmread
 from pydicom.errors import InvalidDicomError
 
 from pixl_validate.build_info import app_version
+from pixl_validate.sources import study_of
 
 # DICOM metadata stored with each review.
 DICOM_TAGS = {
@@ -33,7 +34,6 @@ def dicom_metadata(dicom_data: bytes) -> dict[str, str]:
         value = dataset.get(keyword)
         metadata[column] = "" if value is None else str(value)
     return metadata
-from pixl_validate.sources import study_of
 
 
 def save_review(  # noqa: PLR0913 - Keep the stored fields explicit at the call site.
