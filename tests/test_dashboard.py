@@ -50,11 +50,11 @@ def test_accept_and_reject(dashboard: AppTest, review_files: Path) -> None:
     assert database.exists()
     assert len(dashboard.get("image")) == 2  # noqa: PLR2004
     assert len(dashboard.dataframe) == 1
-    left, right = dashboard.get("column")[:2]
-    assert len(left.get("image")) == 2  # noqa: PLR2004
-    assert not left.get("dataframe")
-    assert len(right.get("dataframe")) == 1
-    assert not right.get("image")
+    first_image_column, last_image_column = dashboard.get("column")[:2]
+    assert len(first_image_column.get("image")) == 1
+    assert len(last_image_column.get("image")) == 1
+    assert not first_image_column.get("dataframe")
+    assert not last_image_column.get("dataframe")
     assert "PatientName" in dashboard.dataframe[0].value["Keyword"].to_list()
     notes = "O'Brien's review\nNo identifying text found."
     dashboard.text_area[0].input(notes)

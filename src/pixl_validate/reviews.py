@@ -33,6 +33,7 @@ def dicom_metadata(dicom_data: bytes) -> dict[str, str]:
         value = dataset.get(keyword)
         metadata[column] = "" if value is None else str(value)
     return metadata
+from pixl_validate.sources import study_of
 
 
 def save_review(  # noqa: PLR0913 - Keep the stored fields explicit at the call site.
@@ -140,9 +141,7 @@ def rejected_studies(
         decisions = dict(rows)
         current_studies: dict[str, list[str]] = {}
         for source_path in series_paths:
-            current_studies.setdefault(str(Path(source_path).parent), []).append(
-                source_path
-            )
+            current_studies.setdefault(study_of(source_path), []).append(source_path)
         completed = {
             study
             for study, paths in current_studies.items()
@@ -150,10 +149,11 @@ def rejected_studies(
         }
         studies: dict[str, list[str]] = {}
         for source_path, accepted in decisions.items():
-            path = Path(source_path)
-            study = str(path.parent)
+            study = study_of(source_path)
             if not accepted and study in completed:
-                studies.setdefault(study, []).append(path.name)
+                studies.setdefault(study, []).append(
+                    Path(source_path).relative_to(study).as_posix()
+                )
         return studies
 
 

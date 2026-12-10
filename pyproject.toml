@@ -42,6 +42,9 @@ dependencies = [
     "numpy>=2.5.4",
     "pyarrow>=26.0.0",
     "pydicom>=3.0.2",
+    "pylibjpeg-libjpeg>=2.1",
+    "pylibjpeg-openjpeg>=2.0",
+    "pylibjpeg>=2.0",
     "streamlit[auth]>=1.66.1",
 ]
 description = "Application to allow easy validation of DICOM studies and persist the output"
