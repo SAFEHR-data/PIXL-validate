@@ -55,3 +55,28 @@ def test_second_export_adds_only_new_reviews(
     assert pq.read_table(folder / "reviews.parquet").num_rows == expected[1], (
         "Total number of reviews in the file does not match the reported number"
     )
+
+
+def test_unique_uuids(tmp_path: Path) -> None:
+    """
+    Check that two reviews saved in one deployment get different UUIDs.
+
+    The export uses the UUID to tell reviews apart. If two reviews shared one,
+    the second would be taken as already exported and left out.
+    """
+    database, folder = tmp_path / "reviews.sqlite3", tmp_path / "export"
+    filenames = ["a.dcm", "b.dcm"]
+    for filename in filenames:
+        save_review(
+            database,
+            filename=filename,
+            dicom_data=b"content of dummy DICOM file",
+            validator="Vali Dator",
+            accepted=True,
+        )
+    export_reviews(database, folder, "gae-1")
+
+    uuids = pq.read_table(folder / "reviews.parquet").column("Review UUID").to_pylist()
+    assert len(set(uuids)) == len(filenames), (
+        f"Expected {len(filenames)} different review UUIDs, got {uuids}"
+    )
