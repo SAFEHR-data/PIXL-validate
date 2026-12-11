@@ -164,3 +164,6 @@ _version.py
 
 # Generated example previews and metadata
 /outputs/
+
+# Personal VS Code settings
+.vscode/*
