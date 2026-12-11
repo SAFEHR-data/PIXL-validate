@@ -53,6 +53,7 @@ def test_summary_filters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         "Series number",
         "Series description",
         "App version",
+        "Review UUID",
     } <= set(app.dataframe[1].value.columns)
     assert app.dataframe[1].value["Notes"].to_list() == ["Checked"] * 3
     assert app.dataframe[1].value["Study"].to_list() == ["b", "a", "a"]

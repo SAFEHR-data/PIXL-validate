@@ -6,6 +6,7 @@ from collections.abc import Iterable
 from contextlib import closing
 from io import BytesIO
 from pathlib import Path
+from uuid import uuid4
 
 from pydicom import Dataset, dcmread
 from pydicom.errors import InvalidDicomError
@@ -69,21 +70,37 @@ def save_review(  # noqa: PLR0913 - Keep the stored fields explicit at the call 
             """,
         )
         columns = {row[1] for row in connection.execute("PRAGMA table_info(reviews)")}
-        for column in ("use_case", "source_path", *DICOM_TAGS, "app_version"):
+        for column in (
+            "use_case",
+            "source_path",
+            *DICOM_TAGS,
+            "app_version",
+            "review_uuid",
+        ):
             if column not in columns:
                 connection.execute(
                     f"ALTER TABLE reviews ADD COLUMN {column} TEXT NOT NULL DEFAULT ''",
                 )
+        if "review_uuid" not in columns:  # Give existing reviews an ID.
+            connection.executemany(
+                "UPDATE reviews SET review_uuid = ? WHERE rowid = ?",
+                [
+                    (str(uuid4()), rowid)
+                    for (rowid,) in connection.execute("SELECT rowid FROM reviews")
+                ],
+            )
         connection.execute(
             """
             INSERT INTO reviews
                 (filename, dicom_data, validator, accepted, notes,
                  use_case, source_path, manufacturer, study_instance_uid,
-                 modality, series_number, series_description, app_version)
+                 modality, series_number, series_description, app_version,
+                 review_uuid)
             VALUES
                 (:filename, :dicom_data, :validator, :accepted, :notes,
                  :use_case, :source_path, :manufacturer, :study_instance_uid,
-                 :modality, :series_number, :series_description, :app_version)
+                 :modality, :series_number, :series_description, :app_version,
+                 :review_uuid)
             """,
             {
                 "filename": filename,
@@ -95,6 +112,7 @@ def save_review(  # noqa: PLR0913 - Keep the stored fields explicit at the call 
                 "source_path": source_path,
                 **dicom_metadata(dicom_data),
                 "app_version": app_version(),
+                "review_uuid": str(uuid4()),
             },
         )
 
@@ -184,6 +202,7 @@ def review_history(database: Path) -> list[dict[str, str]]:
             ("series_description", "Series description"),
             ("reviewed_at", "Reviewed at (UTC)"),
             ("app_version", "App version"),
+            ("review_uuid", "Review UUID"),
         ):
             expression = column if column in columns else "''"
             fields.append(f'{expression} AS "{label}"')
