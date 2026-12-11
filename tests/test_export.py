@@ -80,3 +80,42 @@ def test_unique_uuids(tmp_path: Path) -> None:
     assert len(set(uuids)) == len(filenames), (
         f"Expected {len(filenames)} different review UUIDs, got {uuids}"
     )
+
+
+def test_two_deployments_export_to_one_file(tmp_path: Path) -> None:
+    """
+    Check that reviews from two deployments are all kept in one export file.
+
+    Each deployment has its own database but may export to a shared folder.
+    Every review must be kept once and show the deployment it came from.
+    """
+    folder = tmp_path / "export"
+    deployments = {"gae-1": ["a.dcm"], "gae-2": ["b.dcm", "c.dcm"]}
+    for deployment_id, filenames in deployments.items():
+        database = tmp_path / f"{deployment_id}.sqlite3"
+        for filename in filenames:
+            save_review(
+                database,
+                filename=filename,
+                dicom_data=b"content of dummy DICOM file",
+                validator="Vali Dator",
+                accepted=True,
+            )
+        export_reviews(database, folder, deployment_id)
+
+    table = pq.read_table(folder / "reviews.parquet")
+    saved = sorted(
+        zip(
+            table.column("File").to_pylist(),
+            table.column("Deployment").to_pylist(),
+            strict=True,
+        )
+    )
+    expected = sorted(
+        (filename, deployment_id)
+        for deployment_id, filenames in deployments.items()
+        for filename in filenames
+    )
+    assert saved == expected, (
+        f"Expected reviews with their deployments {expected}, got {saved}"
+    )
