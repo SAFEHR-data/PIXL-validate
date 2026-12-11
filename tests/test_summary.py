@@ -10,7 +10,7 @@ import pyarrow.parquet as pq
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from pages.summary import reviews_parquet
+from pixl_validate.export import reviews_parquet
 from pixl_validate.reviews import rejected_studies, review_history, save_review
 from tests.test_support import authenticated_app
 

@@ -1,17 +1,13 @@
 # Copyright (c) 2026 SAFEHR Data
 """Inspect recorded decisions and statistics across review sessions."""
 
-import csv
 import os
 import sqlite3
-from contextlib import closing
-from io import BytesIO, StringIO
 from pathlib import Path
 
-import pyarrow as pa
-import pyarrow.parquet as pq
 import streamlit as st
 
+from pixl_validate.export import database_snapshot, reviews_csv, reviews_parquet
 from pixl_validate.reviews import review_history
 from pixl_validate.session import set_flash, show_flash
 from pixl_validate.sources import study_of
@@ -128,33 +124,6 @@ def show_downloads(database: Path) -> None:
         mime="application/vnd.apache.parquet",
         width="stretch",
     )
-
-
-def reviews_parquet(records: list[dict[str, str]]) -> bytes:
-    """Encode review metadata as Parquet without binary DICOM payloads."""
-    output = BytesIO()
-    pq.write_table(pa.Table.from_pylist(records), output)
-    return output.getvalue()
-
-
-def reviews_csv(records: list[dict[str, str]]) -> bytes:
-    """Encode review metadata as CSV without binary DICOM payloads."""
-    output = StringIO(newline="")
-    if records:
-        writer = csv.DictWriter(output, fieldnames=list(records[0]))
-        writer.writeheader()
-        writer.writerows(records)
-    return output.getvalue().encode("utf-8")
-
-
-def database_snapshot(database: Path) -> bytes:
-    """Serialize a consistent SQLite snapshot, including WAL-backed changes."""
-    with (
-        closing(sqlite3.connect(database)) as source,
-        closing(sqlite3.connect(":memory:")) as snapshot,
-    ):
-        source.backup(snapshot)
-        return snapshot.serialize()
 
 
 @st.dialog("Delete review database?")
