@@ -78,11 +78,17 @@ def test_upload_review_and_resume(
         app.text_input[0].input("Ada")
         app.text_input[0].input("Research")
         app.button[0].click().run()
-        assert app.selectbox[0].options == ["local-folder/scan.dcm"]
+        assert len(app.selectbox[0].options) == 1
+        assert "local-folder" in app.selectbox[0].options[0]
+        assert any(
+            "expected [patient/]study/series" in item.value for item in app.warning
+        )
         assert app.get("image")
-        app.button[0].click().run()
+        next(
+            item for item in app.button if item.label == "Valid: no PID found"
+        ).click().run()
         assert app.success
-        assert any("No unreviewed" in item.value for item in app.info)
+        assert any("No unreviewed DICOM series" in item.value for item in app.info)
         assert not app.exception
 
         app = authenticated_app(15)
@@ -92,7 +98,7 @@ def test_upload_review_and_resume(
         assert app.text_input[0].disabled
 
         app.button[0].click().run()
-        assert any("No unreviewed" in item.value for item in app.info)
+        assert any("No unreviewed DICOM series" in item.value for item in app.info)
         assert not app.exception
     with closing(sqlite3.connect(database)) as connection:
         assert connection.execute(

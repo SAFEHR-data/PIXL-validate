@@ -4,6 +4,7 @@
 import sqlite3
 from collections.abc import Iterable
 from contextlib import closing
+from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 
@@ -21,6 +22,16 @@ DICOM_TAGS = {
     "series_number": "SeriesNumber",
     "series_description": "SeriesDescription",
 }
+
+
+@dataclass(frozen=True)
+class CurrentSeriesReview:
+    """Current series paths used to calculate queue and study status."""
+
+    key: str
+    study_path: str
+    series_path: str
+    source_paths: tuple[str, ...]
 
 
 def dicom_metadata(dicom_data: bytes) -> dict[str, str]:
@@ -46,8 +57,13 @@ def save_review(  # noqa: PLR0913 - Keep the stored fields explicit at the call 
     notes: str = "",
     use_case: str = "",
     source_path: str = "",
+    study_path: str = "",
+    series_path: str = "",
+    study_uid: str = "",
+    series_uid: str = "",
+    series_key: str = "",
 ) -> None:
-    """Append a decision, a copy of the reviewed file, and its DICOM metadata."""
+    """Append a decision, a reviewed DICOM copy, and its metadata."""
     validator = validator.strip()
     if not validator:
         msg = "A validator name is required."
@@ -69,7 +85,17 @@ def save_review(  # noqa: PLR0913 - Keep the stored fields explicit at the call 
             """,
         )
         columns = {row[1] for row in connection.execute("PRAGMA table_info(reviews)")}
-        for column in ("use_case", "source_path", *DICOM_TAGS, "app_version"):
+        for column in (
+            "use_case",
+            "source_path",
+            "study_path",
+            "series_path",
+            "study_uid",
+            "series_uid",
+            "series_key",
+            *DICOM_TAGS,
+            "app_version",
+        ):
             if column not in columns:
                 connection.execute(
                     f"ALTER TABLE reviews ADD COLUMN {column} TEXT NOT NULL DEFAULT ''",
@@ -78,11 +104,13 @@ def save_review(  # noqa: PLR0913 - Keep the stored fields explicit at the call 
             """
             INSERT INTO reviews
                 (filename, dicom_data, validator, accepted, notes,
-                 use_case, source_path, manufacturer, study_instance_uid,
+                 use_case, source_path, study_path, series_path, study_uid,
+                 series_uid, series_key, manufacturer, study_instance_uid,
                  modality, series_number, series_description, app_version)
             VALUES
                 (:filename, :dicom_data, :validator, :accepted, :notes,
-                 :use_case, :source_path, :manufacturer, :study_instance_uid,
+                 :use_case, :source_path, :study_path, :series_path, :study_uid,
+                 :series_uid, :series_key, :manufacturer, :study_instance_uid,
                  :modality, :series_number, :series_description, :app_version)
             """,
             {
@@ -93,6 +121,11 @@ def save_review(  # noqa: PLR0913 - Keep the stored fields explicit at the call 
                 "notes": notes,
                 "use_case": use_case,
                 "source_path": source_path,
+                "study_path": study_path,
+                "series_path": series_path,
+                "study_uid": study_uid,
+                "series_uid": series_uid,
+                "series_key": series_key,
                 **dicom_metadata(dicom_data),
                 "app_version": app_version(),
             },
@@ -115,6 +148,100 @@ def reviewed_files(database: Path, use_case: str) -> set[str]:
                 (use_case,),
             )
         }
+
+
+def reviewed_series(database: Path, use_case: str) -> set[str]:
+    """Return series decisions recorded for the requested use case."""
+    if not database.exists():
+        return set()
+    with closing(sqlite3.connect(database)) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(reviews)")}
+        if not {"use_case", "series_key"} <= columns:
+            return set()
+        return {
+            row[0]
+            for row in connection.execute(
+                "SELECT series_key FROM reviews "
+                "WHERE use_case = ? AND series_key != ''",
+                (use_case,),
+            )
+        }
+
+
+def rejected_series(
+    database: Path,
+    use_case: str,
+    current_series: Iterable[CurrentSeriesReview],
+) -> dict[str, list[str]]:
+    """Return completed rejected studies for series-level or legacy file reviews."""
+    file_decisions, series_decisions = _review_decisions(database, use_case)
+    grouped: dict[str, list[CurrentSeriesReview]] = {}
+    for series in current_series:
+        grouped.setdefault(series.study_path, []).append(series)
+
+    completed = {
+        study_path
+        for study_path, series_items in grouped.items()
+        if all(
+            series.key in series_decisions
+            or (
+                bool(series.source_paths)
+                and all(path in file_decisions for path in series.source_paths)
+            )
+            for series in series_items
+        )
+    }
+
+    rejected: dict[str, list[str]] = {}
+    for study_path in completed:
+        for series in grouped[study_path]:
+            accepted = (
+                series_decisions[series.key]
+                if series.key in series_decisions
+                else all(file_decisions[path] for path in series.source_paths)
+            )
+            if accepted:
+                continue
+            try:
+                relative_series = (
+                    Path(series.series_path).relative_to(study_path).as_posix()
+                )
+            except ValueError:
+                relative_series = Path(series.series_path).name
+            rejected.setdefault(study_path, []).append(relative_series)
+    return rejected
+
+
+def _review_decisions(
+    database: Path, use_case: str
+) -> tuple[dict[str, bool], dict[str, bool]]:
+    """Load current series and legacy file decisions from the review database."""
+    if not database.exists():
+        return {}, {}
+    with closing(sqlite3.connect(database)) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(reviews)")}
+        if not {"use_case", "source_path"} <= columns:
+            return {}, {}
+        if "series_key" in columns:
+            rows = connection.execute(
+                "SELECT source_path, accepted, series_key FROM reviews "
+                "WHERE use_case = ? AND source_path != '' ORDER BY rowid",
+                (use_case,),
+            )
+        else:
+            rows = connection.execute(
+                "SELECT source_path, accepted, '' AS series_key FROM reviews "
+                "WHERE use_case = ? AND source_path != '' ORDER BY rowid",
+                (use_case,),
+            )
+        file_decisions: dict[str, bool] = {}
+        series_decisions: dict[str, bool] = {}
+        for source_path, accepted, series_key in rows:
+            if series_key:
+                series_decisions[series_key] = bool(accepted)
+            else:
+                file_decisions[source_path] = bool(accepted)
+    return file_decisions, series_decisions
 
 
 def rejected_studies(
@@ -177,6 +304,10 @@ def review_history(database: Path) -> list[dict[str, str]]:
         for column, label in (
             ("use_case", "Use case"),
             ("source_path", "Source path"),
+            ("study_path", "Study path"),
+            ("series_path", "Series path"),
+            ("study_uid", "Grouped Study UID"),
+            ("series_uid", "Series UID"),
             ("manufacturer", "Manufacturer"),
             ("study_instance_uid", "Study UID"),
             ("modality", "Modality"),
@@ -193,5 +324,9 @@ def review_history(database: Path) -> list[dict[str, str]]:
             for row in connection.execute(query)
         ]
     for record in records:
-        record["Study"] = Path(record["Source path"]).parent.name
+        record["Study"] = (
+            Path(record["Study path"]).name
+            if record["Study path"]
+            else Path(record["Source path"]).parent.name
+        )
     return records

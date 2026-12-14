@@ -3,10 +3,12 @@
 
 import os
 import zipfile
+from io import BytesIO
 from pathlib import Path
 
 import pytest
-from pydicom import data
+from pydicom import data, dcmread
+from streamlit.testing.v1 import AppTest
 
 from pixl_validate.folders import folder_use_case
 from pixl_validate.reviews import reviewed_files
@@ -15,15 +17,54 @@ from tests.test_support import authenticated_app
 APP = Path(__file__).resolve().parents[1] / "app.py"
 
 
+def dicom_bytes(
+    sample: str,
+    *,
+    study_uid: str,
+    series_uid: str,
+    instance: int,
+    description: str,
+) -> bytes:
+    """Create a named study/series/instance from pydicom's bundled sample."""
+    dataset = dcmread(sample)
+    dataset.StudyInstanceUID = study_uid
+    dataset.SeriesInstanceUID = series_uid
+    dataset.StudyDescription = description
+    dataset.SeriesDescription = description
+    dataset.SeriesNumber = 1
+    dataset.InstanceNumber = instance
+    dataset.SOPInstanceUID = f"{series_uid}.{instance}"
+    dataset.file_meta.MediaStorageSOPInstanceUID = dataset.SOPInstanceUID
+    output = BytesIO()
+    dataset.save_as(output, enforce_file_format=True)
+    return output.getvalue()
+
+
+def click_review_button(app: AppTest, label: str) -> None:
+    """Submit a review decision without depending on Zoom button positions."""
+    next(item for item in app.button if item.label == label).click().run()
+
+
 def test_mount_selection_discovers_nested_dicoms(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Offer readable mounts, recurse for files, and report unavailable paths."""
     first = tmp_path / "site-a"
     second = tmp_path / "site-b"
-    (first / "nested").mkdir(parents=True)
+    sample = data.get_testdata_file("MR_small.dcm", download=False)
+    assert isinstance(sample, str)
+    path = first / "study" / "series" / "scan001.dcm"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(
+        dicom_bytes(
+            sample,
+            study_uid="1.2.3.1",
+            series_uid="1.2.3.2",
+            instance=1,
+            description="Mounted scan",
+        )
+    )
     second.mkdir()
-    (first / "nested" / "scan.dcm").touch()
     missing = tmp_path / "missing"
     mounts = os.pathsep.join(map(str, (first, second, missing)))
     monkeypatch.setenv("DICOM_MOUNTS", mounts)
@@ -35,7 +76,8 @@ def test_mount_selection_discovers_nested_dicoms(
     assert "missing" in app.warning[0].value
     app.text_input[0].input("Research")
     app.button[0].click().run()
-    assert app.selectbox[0].options == ["nested/scan.dcm"]
+    assert len(app.selectbox[0].options) == 1
+    assert "Mounted scan" in app.selectbox[0].options[0]
     assert folder_use_case(tmp_path / "reviews.sqlite3", first) == "Research"
     assert not app.exception
 
@@ -64,7 +106,16 @@ def test_jpeg_ls_dicom_in_zip_can_be_reviewed(
     sample = data.get_testdata_file("MR_small_jpeg_ls_lossless.dcm", download=False)
     assert isinstance(sample, str)
     with zipfile.ZipFile(mount / "study.zip", "w") as archive:
-        archive.write(sample, "series/image.dcm")
+        archive.writestr(
+            "patient/study/series/MR001.dcm",
+            dicom_bytes(
+                sample,
+                study_uid="1.2.3.1",
+                series_uid="1.2.3.2",
+                instance=1,
+                description="Compressed MR",
+            ),
+        )
     monkeypatch.setenv("DICOM_MOUNTS", str(mount))
     monkeypatch.setenv("DICOM_DIR", str(tmp_path / "examples"))
     monkeypatch.setenv("REVIEW_DB", str(tmp_path / "reviews.sqlite3"))
@@ -74,7 +125,8 @@ def test_jpeg_ls_dicom_in_zip_can_be_reviewed(
     app.text_input[0].input("Research")
     app.button[0].click().run()
 
-    assert app.selectbox[0].options == ["study.zip/series/image.dcm"]
+    assert len(app.selectbox[0].options) == 1
+    assert "Compressed MR" in app.selectbox[0].options[0]
     assert len(app.get("image")) == 1
     assert not app.error
     assert not app.exception
@@ -83,7 +135,7 @@ def test_jpeg_ls_dicom_in_zip_can_be_reviewed(
 def test_directory_of_zips_is_reviewed_as_studies(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Queue every zip in a mount, treat each zip as a study, and skip bad zips."""
+    """Queue one decision per series across ZIP members and allow more studies."""
     mount = tmp_path / "ftps"
     mount.mkdir()
     sample = data.get_testdata_file("MR_small.dcm", download=False)
@@ -92,10 +144,37 @@ def test_directory_of_zips_is_reviewed_as_studies(
     (extract / "site").mkdir(parents=True)
     first = extract / "study-1.zip"
     with zipfile.ZipFile(first, "w", compression=zipfile.ZIP_DEFLATED) as zipped:
-        zipped.write(sample, "series/a.dcm")
-        zipped.write(sample, "series/b.dcm")
+        zipped.writestr(
+            "patient/study/series/MR001.dcm",
+            dicom_bytes(
+                sample,
+                study_uid="1.2.3.1",
+                series_uid="1.2.3.2",
+                instance=1,
+                description="Study one",
+            ),
+        )
+        zipped.writestr(
+            "patient/study/series/MR002.dcm",
+            dicom_bytes(
+                sample,
+                study_uid="1.2.3.1",
+                series_uid="1.2.3.2",
+                instance=2,
+                description="Study one",
+            ),
+        )
     with zipfile.ZipFile(extract / "site" / "study-2.zip", "w") as zipped:
-        zipped.write(sample, "c.dcm")
+        zipped.writestr(
+            "patient/other-study/series/CT001.dcm",
+            dicom_bytes(
+                sample,
+                study_uid="1.2.9.1",
+                series_uid="1.2.9.2",
+                instance=1,
+                description="Study two",
+            ),
+        )
     (extract / "uploading.zip").write_bytes(b"PK\x03\x04 partial")
     with zipfile.ZipFile(extract / "notes.zip", "w") as zipped:
         zipped.writestr("notes.txt", "no DICOMs here")
@@ -118,26 +197,35 @@ def test_directory_of_zips_is_reviewed_as_studies(
     app.selectbox[0].select(str(extract)).run()
     app.text_input[0].input("Research")
     app.button[0].click().run()
-    assert app.selectbox[0].options == [
-        "site/study-2.zip/c.dcm",
-        "study-1.zip/series/a.dcm",
-        "study-1.zip/series/b.dcm",
-    ]
+    assert {
+        description
+        for description in ("Study one", "Study two")
+        if any(description in option for option in app.selectbox[0].options)
+    } == {"Study one", "Study two"}
+    study_one = next(
+        option for option in app.selectbox[0].options if "Study one" in option
+    )
+    assert "(2 instances)" in study_one
     assert "uploading.zip" in app.warning[0].value
-    assert len(app.get("image")) == 1
-    app.selectbox[0].select("study-1.zip/series/a.dcm").run()
-    app.button[0].click().run()
-    assert "series/a.dcm — Valid: No PID found" in app.success[0].value
-    assert not any("rejected because" in item.value for item in app.info)
-    app.selectbox[0].select("study-1.zip/series/b.dcm").run()
-    app.button[1].click().run()
+    assert len(app.get("image")) == 2  # noqa: PLR2004
+    app.selectbox[0].select(study_one).run()
+    click_review_button(app, "Invalid: PID found")
     assert any(
-        "Study study-1.zip rejected because of series: series/b.dcm" in item.value
+        "Study study rejected because of series: series" in item.value
         for item in app.info
     )
-    assert app.selectbox[0].options == ["site/study-2.zip/c.dcm"]
+    assert len(app.selectbox[0].options) == 1
+    assert "Study two" in app.selectbox[0].options[0]
+    click_review_button(app, "Valid: no PID found")
+    assert any("No unreviewed DICOM series" in item.value for item in app.info)
     assert reviewed_files(database, "Research") == {
-        str(first.resolve() / "series" / "a.dcm"),
-        str(first.resolve() / "series" / "b.dcm"),
+        str(first.resolve() / "patient" / "study" / "series" / "MR001.dcm"),
+        str(
+            (extract / "site" / "study-2.zip").resolve()
+            / "patient"
+            / "other-study"
+            / "series"
+            / "CT001.dcm"
+        ),
     }
     assert not app.exception

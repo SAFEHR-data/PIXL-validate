@@ -11,7 +11,7 @@ from pydicom import data, dcmread
 from streamlit.testing.v1 import AppTest
 
 from pixl_validate.folders import folder_use_case
-from pixl_validate.reviews import reviewed_files, save_review
+from pixl_validate.reviews import reviewed_files, reviewed_series, save_review
 from tests.test_support import authenticated_app, start_review
 
 APP = Path(__file__).resolve().parents[1] / "app.py"
@@ -19,16 +19,44 @@ APP = Path(__file__).resolve().parents[1] / "app.py"
 
 @pytest.fixture
 def review_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Create single- and multi-frame files from pydicom's bundled MR sample."""
+    """Create two canonical single-slice series from pydicom's bundled MR sample."""
     folder = tmp_path / "dicoms"
     folder.mkdir()
     path = data.get_testdata_file("MR_small.dcm", download=False)
     assert isinstance(path, str)
-    dataset = dcmread(path)
-    dataset.save_as(folder / "b-single.dcm", enforce_file_format=True)
-    dataset.NumberOfFrames = 2
-    dataset.PixelData *= 2
-    dataset.save_as(folder / "a-multiframe.dcm", enforce_file_format=True)
+    sample = dcmread(path)
+    brain = folder / "study" / "series-mr"
+    ct = folder / "study" / "series-ct"
+    brain.mkdir(parents=True)
+    ct.mkdir(parents=True)
+    for instance, filename in ((1, "MR001.dcm"), (2, "MR002.dcm")):
+        dataset = sample.copy()
+        dataset.StudyInstanceUID = "1.2.3.1"
+        dataset.StudyDescription = "Test study"
+        dataset.SeriesInstanceUID = "1.2.3.2"
+        dataset.SeriesNumber = 1
+        dataset.SeriesDescription = "Brain MRI"
+        dataset.InstanceNumber = instance
+        dataset.SOPInstanceUID = f"1.2.3.2.{instance}"
+        dataset.file_meta.MediaStorageSOPInstanceUID = dataset.SOPInstanceUID
+        dataset.ImageOrientationPatient = [1, 0, 0, 0, 1, 0]
+        dataset.ImagePositionPatient = [0, 0, instance]
+        if "NumberOfFrames" in dataset:
+            del dataset.NumberOfFrames
+        dataset.save_as(brain / filename, enforce_file_format=True)
+
+    ct_dataset = sample.copy()
+    ct_dataset.StudyInstanceUID = "1.2.3.1"
+    ct_dataset.StudyDescription = "Test study"
+    ct_dataset.SeriesInstanceUID = "1.2.3.3"
+    ct_dataset.SeriesNumber = 2
+    ct_dataset.SeriesDescription = "CT series"
+    ct_dataset.InstanceNumber = 1
+    ct_dataset.SOPInstanceUID = "1.2.3.3.1"
+    ct_dataset.file_meta.MediaStorageSOPInstanceUID = ct_dataset.SOPInstanceUID
+    ct_dataset.ImageOrientationPatient = [1, 0, 0, 0, 1, 0]
+    ct_dataset.ImagePositionPatient = [0, 0, 1]
+    ct_dataset.save_as(ct / "CT001.dcm", enforce_file_format=True)
     monkeypatch.setenv("DICOM_DIR", str(folder))
     monkeypatch.setenv("REVIEW_DB", str(tmp_path / "reviews.sqlite3"))
     return folder
@@ -43,11 +71,21 @@ def dashboard(review_files: Path) -> Iterator[AppTest]:
     assert not app.exception
 
 
+def click_review_button(app: AppTest, label: str) -> None:
+    """Submit the requested review form action despite per-image Zoom buttons."""
+    button = next(item for item in app.button if item.label == label)
+    button.click().run()
+
+
 def test_accept_and_reject(dashboard: AppTest, review_files: Path) -> None:
-    """Persist both decisions with the right file, name, notes, and timestamp."""
+    """Persist one decision for each series with the correct representative file."""
     database = review_files.parent / "reviews.sqlite3"
-    assert any(box.label == "DICOM file" for box in dashboard.selectbox)
+    assert any(box.label == "DICOM series" for box in dashboard.selectbox)
     assert database.exists()
+    brain_series = next(
+        option for option in dashboard.selectbox[0].options if "Brain MRI" in option
+    )
+    dashboard.selectbox[0].select(brain_series).run()
     assert len(dashboard.get("image")) == 2  # noqa: PLR2004
     assert len(dashboard.dataframe) == 1
     first_image_column, last_image_column = dashboard.get("column")[:2]
@@ -58,84 +96,127 @@ def test_accept_and_reject(dashboard: AppTest, review_files: Path) -> None:
     assert "PatientName" in dashboard.dataframe[0].value["Keyword"].to_list()
     notes = "O'Brien's review\nNo identifying text found."
     dashboard.text_area[0].input(notes)
-    dashboard.button[0].click().run()
-    assert "a-multiframe.dcm — Valid: No PID found" in dashboard.success[0].value
+    click_review_button(dashboard, "Valid: no PID found")
+    assert "Brain MRI" in dashboard.success[0].value
+    assert "Valid: No PID found" in dashboard.success[0].value
     assert not dashboard.error
     dashboard.run()  # An ordinary rerun must not save a second decision.
     assert not dashboard.success
 
-    dashboard.selectbox[0].select("b-single.dcm").run()
+    ct_series = next(
+        option for option in dashboard.selectbox[0].options if "CT series" in option
+    )
+    dashboard.selectbox[0].select(ct_series).run()
     assert len(dashboard.get("image")) == 1
     assert [item.value for item in dashboard.markdown].count("Image not found") == 1
     assert dashboard.text_area[0].value == ""
-    dashboard.button[1].click().run()
-    assert "b-single.dcm — Invalid: PID found" in dashboard.error[0].value
+    click_review_button(dashboard, "Invalid: PID found")
+    assert "CT series" in dashboard.error[0].value
     assert not dashboard.success
     assert any("rejected because of series" in item.value for item in dashboard.info)
-    assert any("No unreviewed" in item.value for item in dashboard.info)
+    assert any("No unreviewed DICOM series" in item.value for item in dashboard.info)
     assert not dashboard.warning
 
     with closing(sqlite3.connect(database)) as connection:
         rows = connection.execute(
-            "SELECT filename, dicom_data, validator, accepted, notes, reviewed_at "
+            "SELECT filename, dicom_data, validator, accepted, notes, reviewed_at, "
+            "series_key "
             "FROM reviews ORDER BY id",
         ).fetchall()
     assert [row[:5] for row in rows] == [
         (
-            "a-multiframe.dcm",
-            (review_files / "a-multiframe.dcm").read_bytes(),
+            "study/series-mr/MR001.dcm",
+            (review_files / "study/series-mr/MR001.dcm").read_bytes(),
             "dummy_user1",
             1,
             notes,
         ),
         (
-            "b-single.dcm",
-            (review_files / "b-single.dcm").read_bytes(),
+            "study/series-ct/CT001.dcm",
+            (review_files / "study/series-ct/CT001.dcm").read_bytes(),
             "dummy_user1",
             0,
             "",
         ),
     ]
     assert all(row[5] for row in rows)
+    assert all(row[6] for row in rows)
+    assert reviewed_series(database, "Research") == {row[6] for row in rows}
+    assert reviewed_files(database, "Research") == {
+        str((review_files / "study/series-mr/MR001.dcm").resolve()),
+        str((review_files / "study/series-ct/CT001.dcm").resolve()),
+    }
+
+
+def test_zoom_button_opens_full_resolution_view(dashboard: AppTest) -> None:
+    """Expose the interactive full-resolution viewer from each image panel."""
+    next(item for item in dashboard.button if item.label == "Zoom").click().run()
+
+    assert any(
+        "scroll to zoom, drag to pan" in item.value for item in dashboard.caption
+    )
+    assert not dashboard.exception
 
 
 def test_rejected_series_keeps_study_in_queue_and_survives_restart(
     review_files: Path,
 ) -> None:
-    """Review remaining series before displaying the study-level rejection."""
-    other_study = review_files / "other-study"
-    other_study.mkdir()
-    (other_study / "scan.dcm").write_bytes(
-        (review_files / "b-single.dcm").read_bytes(),
-    )
+    """Wait for all series in a study before showing its rejection."""
+    other_series = review_files / "other-study" / "series-other"
+    other_series.mkdir(parents=True)
+    other_dataset = dcmread(review_files / "study" / "series-ct" / "CT001.dcm")
+    other_dataset.StudyInstanceUID = "1.2.4"
+    other_dataset.SeriesInstanceUID = "1.2.4.1"
+    other_dataset.StudyDescription = "Other study"
+    other_dataset.SeriesDescription = "Other series"
+    other_dataset.InstanceNumber = 1
+    other_dataset.SOPInstanceUID = "1.2.4.1.1"
+    other_dataset.file_meta.MediaStorageSOPInstanceUID = other_dataset.SOPInstanceUID
+    other_dataset.save_as(other_series / "CT001.dcm", enforce_file_format=True)
     app = start_review(authenticated_app(15))
-    assert app.selectbox[0].options == [
-        "a-multiframe.dcm",
-        "b-single.dcm",
-        "other-study/scan.dcm",
-    ]
+    assert {
+        description
+        for description in ("Brain MRI", "CT series", "Other series")
+        if any(description in option for option in app.selectbox[0].options)
+    } == {"Brain MRI", "CT series", "Other series"}
+    brain_series = next(
+        option for option in app.selectbox[0].options if "Brain MRI" in option
+    )
+    app.selectbox[0].select(brain_series).run()
     app.text_area[0].input("Identifying information")
-    app.button[1].click().run()
-    assert app.selectbox[0].options == ["b-single.dcm", "other-study/scan.dcm"]
+    click_review_button(app, "Invalid: PID found")
+    assert {
+        description
+        for description in ("CT series", "Other series")
+        if any(description in option for option in app.selectbox[0].options)
+    } == {"CT series", "Other series"}
     assert not any("rejected because of series" in item.value for item in app.info)
     assert any("Invalid: PID found" in message.value for message in app.error)
 
     app = authenticated_app(15)
     app.selectbox[0].select(review_files).run()
     app.button[0].click().run()
-    assert app.selectbox[0].options == ["b-single.dcm", "other-study/scan.dcm"]
-    assert not any("rejected because of series" in item.value for item in app.info)
-    app.button[0].click().run()
-    assert app.selectbox[0].options == ["other-study/scan.dcm"]
-    assert any("a-multiframe.dcm" in item.value for item in app.info)
+    click_review_button(app, "Valid: no PID found")
+    assert len(app.selectbox[0].options) == 1
+    assert any(
+        "Study study rejected because of series: series-mr" in item.value
+        for item in app.info
+    )
+    click_review_button(app, "Valid: no PID found")
+    assert any("No unreviewed DICOM series" in item.value for item in app.info)
     assert not app.error
     assert not app.exception
     with closing(sqlite3.connect(review_files.parent / "reviews.sqlite3")) as conn:
         assert conn.execute(
             "SELECT filename, accepted, notes FROM reviews ORDER BY id"
         ).fetchall() == [
-            ("a-multiframe.dcm", 0, "Identifying information"),
-            ("b-single.dcm", 1, ""),
+            (
+                "study/series-mr/MR001.dcm",
+                0,
+                "Identifying information",
+            ),
+            ("study/series-ct/CT001.dcm", 1, ""),
+            ("other-study/series-other/CT001.dcm", 1, ""),
         ]
 
 
@@ -150,7 +231,9 @@ def test_empty_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
 
 def test_invalid_file(dashboard: AppTest, review_files: Path) -> None:
     """An unreadable dataset cannot receive an accidental approval."""
-    (review_files / "a-multiframe.dcm").write_bytes(b"not a DICOM file")
+    (review_files / "study" / "series-mr" / "MR001.dcm").write_bytes(
+        b"not a DICOM file"
+    )
     dashboard.run()
     assert dashboard.error
     assert not dashboard.button
@@ -162,11 +245,15 @@ def test_invalid_file(dashboard: AppTest, review_files: Path) -> None:
 
 def test_metadata_only_file(dashboard: AppTest, review_files: Path) -> None:
     """Allow metadata inspection when no image frames are present."""
-    path = review_files / "a-multiframe.dcm"
-    dataset = dcmread(path)
-    del dataset.PixelData
-    dataset.save_as(path, enforce_file_format=True)
+    for path in (review_files / "study" / "series-mr").glob("*.dcm"):
+        dataset = dcmread(path)
+        del dataset.PixelData
+        dataset.save_as(path, enforce_file_format=True)
     dashboard.run()
+    brain_series = next(
+        option for option in dashboard.selectbox[0].options if "Brain MRI" in option
+    )
+    dashboard.selectbox[0].select(brain_series).run()
     assert not dashboard.get("image")
     assert len(dashboard.dataframe) == 1
     placeholders = [
@@ -182,7 +269,7 @@ def test_database_failure(
 ) -> None:
     """Do not announce success when the database cannot be opened."""
     monkeypatch.setenv("REVIEW_DB", str(review_files))  # A directory is not a DB.
-    dashboard.button[0].click().run()
+    click_review_button(dashboard, "Valid: no PID found")
     dashboard.run()
     assert "Could not load reviews" in dashboard.error[0].value
     assert not dashboard.success
@@ -211,14 +298,14 @@ def test_change_reviewer(dashboard: AppTest, review_files: Path) -> None:
     """Returning to reviewer details updates attribution for later decisions."""
     dashboard.switch_page("pages/setup.py").run()
     assert dashboard.text_input[0].value == "Research"
-    assert not any(box.label == "DICOM file" for box in dashboard.selectbox)
+    assert not any(box.label == "DICOM series" for box in dashboard.selectbox)
     dashboard.checkbox[0].check().run()
     dashboard.text_input[0].input("Validation")
     dashboard.button[0].click().run()
     assert dashboard.caption[0].value == "Validator: dummy_user1"
     # AppTest retains an explicitly selected page across programmatic redirects.
     dashboard.switch_page("pages/review.py").run()
-    dashboard.button[0].click().run()
+    click_review_button(dashboard, "Valid: no PID found")
     with closing(
         sqlite3.connect(review_files.parent / "reviews.sqlite3")
     ) as connection:
@@ -237,39 +324,52 @@ def test_use_case_required(dashboard: AppTest) -> None:
     assert not dashboard.dataframe
 
 
-def test_folder_and_use_case_queues(review_files: Path) -> None:
+def test_folder_and_use_case_queues(
+    review_files: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Persist queues across sessions, without mixing folders or use cases."""
     nested = review_files / "nested"
-    nested.mkdir()
-    (nested / "a-multiframe.dcm").write_bytes(
-        (review_files / "a-multiframe.dcm").read_bytes(),
-    )
+    nested_series = nested / "study" / "series" / "MR001.dcm"
+    nested_series.parent.mkdir(parents=True)
+    nested_dataset = dcmread(review_files / "study" / "series-mr" / "MR001.dcm")
+    nested_dataset.StudyInstanceUID = "1.2.3.8"
+    nested_dataset.SeriesInstanceUID = "1.2.3.8.1"
+    nested_dataset.StudyDescription = "Nested study"
+    nested_dataset.SeriesDescription = "Nested series"
+    nested_dataset.SOPInstanceUID = "1.2.3.8.1.1"
+    nested_dataset.file_meta.MediaStorageSOPInstanceUID = nested_dataset.SOPInstanceUID
+    nested_dataset.save_as(nested_series, enforce_file_format=True)
+    monkeypatch.setenv("DICOM_DIR", str(nested))
     app = authenticated_app(15)
-    app.selectbox[0].select(nested).run()
     app.text_input[0].input("Research")
     app.button[0].click().run()
-    assert app.selectbox[0].options == ["a-multiframe.dcm"]
+    assert len(app.selectbox[0].options) == 1
     assert app.success[0].value == "Review started for Research."
-    app.button[1].click().run()
+    click_review_button(app, "Invalid: PID found")
     assert app.error
     assert not app.selectbox
-    assert any("No unreviewed" in item.value for item in app.info)
+    assert any("No unreviewed DICOM series" in item.value for item in app.info)
     assert not app.exception
 
+    monkeypatch.setenv("DICOM_DIR", str(review_files))
     app = authenticated_app(15)
-    app.selectbox[0].select(review_files)
     if app.text_input[0].disabled:
         app.button[0].click().run()
     else:
         app.text_input[0].input("Research")
         app.button[0].click().run()
-    assert app.selectbox[0].options == ["a-multiframe.dcm", "b-single.dcm"]
+    assert {
+        description
+        for description in ("Brain MRI", "CT series")
+        if any(description in option for option in app.selectbox[0].options)
+    } == {"Brain MRI", "CT series"}
     app.switch_page("pages/setup.py").run()
-    app.selectbox[0].select(nested).run()
+    monkeypatch.setenv("DICOM_DIR", str(nested))
+    app.run()
     app.checkbox[0].check().run()
     app.text_input[0].input("Another use case")
     app.button[0].click().run()
-    assert app.selectbox[0].options == ["a-multiframe.dcm"]
+    assert len(app.selectbox[0].options) == 1
     assert not app.exception
 
 

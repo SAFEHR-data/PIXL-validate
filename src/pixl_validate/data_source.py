@@ -6,7 +6,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from pixl_validate.sources import list_dicoms
+from pixl_validate.sources import list_dicoms, source_path
 from pixl_validate.uploads import save_uploads
 
 
@@ -97,34 +97,27 @@ def mounted_folder() -> Path | None:
 
 
 def example_folder() -> Path | None:
-    """Offer sample folders found under the configured example root."""
+    """Offer the configured example root so all study and series folders are seen."""
     root = Path(os.environ.get("DICOM_DIR", "outputs")).resolve()
     upload_root = Path(os.environ.get("UPLOAD_DIR", "outputs/uploads")).resolve()
     try:
-        folders = sorted(
-            {
-                path.parent
-                for path in root.rglob("*")
-                if path.is_file()
-                and path.suffix.lower() == ".dcm"
-                and not path.resolve().is_relative_to(upload_root)
-            }
-        )
+        listing = list_dicoms(root)
+        examples = [
+            name
+            for name in listing.names
+            if not Path(source_path(root, name)).is_relative_to(upload_root)
+        ]
     except OSError as exc:
         st.error(f"Could not load examples: {exc}")
         return None
-    if not folders:
+    if not examples:
         st.info(
             "No example DICOM files found. Run `make download-samples`, "
             "or upload a folder."
         )
         return None
-    selected = Path(st.session_state.get("directory", root))
     return st.selectbox(
         "Example folder",
-        folders,
-        index=folders.index(selected) if selected in folders else 0,
-        format_func=lambda path: (
-            str(path.relative_to(root)) if path != root else root.name
-        ),
+        [root],
+        format_func=lambda path: path.name,
     )
