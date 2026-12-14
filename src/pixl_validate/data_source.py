@@ -97,8 +97,11 @@ def mounted_folder() -> Path | None:
 
 
 def example_folder() -> Path | None:
-    """Offer the configured example root so all study and series folders are seen."""
+    """Offer generated examples as one clean root containing complete studies."""
     root = Path(os.environ.get("DICOM_DIR", "outputs")).resolve()
+    generated_examples = root / "examples"
+    if generated_examples.is_dir():
+        root = generated_examples
     upload_root = Path(os.environ.get("UPLOAD_DIR", "outputs/uploads")).resolve()
     try:
         listing = list_dicoms(root)

@@ -1,26 +1,27 @@
 # Copyright (c) 2026 SAFEHR Data
-"""Populate the dashboard with a small selection of pydicom sample files."""
+"""Populate the dashboard with single-frame DICOM examples in study folders."""
 
 import argparse
 import sys
 from pathlib import Path
-from shutil import copyfile
+from uuid import NAMESPACE_URL, uuid5
 
 from pydicom import data, dcmread
+from pydicom.uid import UID
 
 from dicom.extract_data import build_series_preview
 
 SAMPLES = (
     "CT_small.dcm",
     "MR_small.dcm",
-    "emri_small.dcm",
     "MR-SIEMENS-DICOM-WithOverlays.dcm",
     "SC_rgb.dcm",
+    "MR_small_jpeg_ls_lossless.dcm",
 )
 
 
 def main() -> None:
-    """Fetch samples through pydicom, check decoding, and copy them into outputs."""
+    """Fetch samples, check decoding, and save canonical study/series examples."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--output",
@@ -43,14 +44,36 @@ def main() -> None:
             parser.exit(
                 1, f"Could not obtain {name}. Check network access and retry.\n"
             )
-        # Fail visibly if a sample cannot be decoded by the dashboard.
         dataset = dcmread(path)
+        frame_count = int(dataset.get("NumberOfFrames", 1))
+        if frame_count != 1:
+            parser.error(
+                f"{name} contains {frame_count} frames; examples must contain "
+                "one slice per DICOM file."
+            )
+        dataset.StudyInstanceUID = _example_uid(name, "study")
+        dataset.SeriesInstanceUID = _example_uid(name, "series")
+        dataset.SOPInstanceUID = _example_uid(name, "instance")
+        dataset.file_meta.MediaStorageSOPInstanceUID = dataset.SOPInstanceUID
+        dataset.InstanceNumber = 1
         build_series_preview([dataset], order_key=None)
-        group = "example-mri" if dataset.Modality == "MR" else "example-mixed"
-        destination = args.output / group / name
+        sample_name = Path(name).stem.lower().replace("_", "-")
+        destination = (
+            args.output
+            / "examples"
+            / f"study-{sample_name}"
+            / f"series-{sample_name}"
+            / f"{dataset.Modality}001.dcm"
+        )
         destination.parent.mkdir(parents=True, exist_ok=True)
-        copyfile(path, destination)
+        dataset.save_as(destination, enforce_file_format=True)
         sys.stdout.write(f"Ready: {destination}\n")
+
+
+def _example_uid(name: str, component: str) -> UID:
+    """Create a stable unique 2.25 UID for each sample and DICOM level."""
+    identifier = uuid5(NAMESPACE_URL, f"pixl-validate:{name}:{component}")
+    return UID(f"2.25.{identifier.int}")
 
 
 if __name__ == "__main__":

@@ -15,11 +15,12 @@ make download-samples
 make app
 ```
 
-The sample download may need internet access the first time. The files are
-copied into `outputs/example-mri/` and `outputs/example-mixed/`, which are
-ignored by Git. Use these test samples for a demo; do not use patient,
-production, or otherwise identifiable DICOM files. The app saves a copy of
-each reviewed file.
+The sample download may need internet access the first time. Single-frame
+samples are written beneath `outputs/examples/<study>/<series>/` with numbered
+instance filenames; the generated directory is ignored by Git. Multi-frame
+samples are not included because their frames are not necessarily individual
+slices. Use these test samples for a demo; do not use patient, production, or
+otherwise identifiable DICOM files. The app saves a copy of each reviewed file.
 
 On first launch, `make app` prompts in the terminal to create an administrator
 if none exists. Open <http://localhost:8501>, choose **Admin login**, and use
@@ -31,7 +32,7 @@ is disabled unless an administrator configures an invite code.
 
 On **Setup**, choose one of these sources:
 
-- **Included examples** lists the downloaded sample folders under `outputs/`.
+- **Included examples** offers the generated `outputs/examples/` study root.
 - **Upload a folder** accepts `.dcm` files and subfolders from your computer.
   Uploads are stored under `outputs/uploads/` by default; set `UPLOAD_DIR` to
   change that location. Streamlit limits each file to 200 MB by default.

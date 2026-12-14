@@ -97,6 +97,29 @@ def test_empty_mounts_are_available_as_an_option(
     assert not app.exception
 
 
+def test_generated_example_root_ignores_legacy_example_folders(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Select the canonical generated root instead of older flat sample folders."""
+    root = tmp_path / "outputs"
+    examples = root / "examples"
+    study = examples / "study-mr" / "series-mr"
+    study.mkdir(parents=True)
+    sample = data.get_testdata_file("MR_small.dcm", download=False)
+    assert isinstance(sample, str)
+    (study / "MR001.dcm").write_bytes(Path(sample).read_bytes())
+    legacy = root / "example-mri"
+    legacy.mkdir(parents=True)
+    (legacy / "MR_small.dcm").write_bytes(Path(sample).read_bytes())
+    monkeypatch.setenv("DICOM_DIR", str(root))
+    monkeypatch.setenv("UPLOAD_DIR", str(tmp_path / "uploads"))
+
+    app = authenticated_app()
+
+    assert app.selectbox[0].options == ["examples"]
+    assert not app.exception
+
+
 def test_jpeg_ls_dicom_in_zip_can_be_reviewed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
