@@ -52,7 +52,7 @@ def test_second_export_adds_only_new_reviews(
     assert export_reviews(database, folder, "gae-1") == expected, (
         "Wrong number of total or added reviews"
     )
-    assert pq.read_table(folder / "reviews.parquet").num_rows == expected[1], (
+    assert pq.read_table(folder / "reviews-gae-1.parquet").num_rows == expected[1], (
         "Total number of reviews in the file does not match the reported number"
     )
 
@@ -76,18 +76,24 @@ def test_unique_uuids(tmp_path: Path) -> None:
         )
     export_reviews(database, folder, "gae-1")
 
-    uuids = pq.read_table(folder / "reviews.parquet").column("Review UUID").to_pylist()
+    uuids = (
+        pq.read_table(folder / "reviews-gae-1.parquet")
+        .column("Review UUID")
+        .to_pylist()
+    )
     assert len(set(uuids)) == len(filenames), (
         f"Expected {len(filenames)} different review UUIDs, got {uuids}"
     )
 
 
-def test_two_deployments_export_to_one_file(tmp_path: Path) -> None:
+def test_two_deployments_export_to_one_folder(tmp_path: Path) -> None:
     """
-    Check that reviews from two deployments are all kept in one export file.
+    Check that two deployments sharing a folder each write their own file.
 
     Each deployment has its own database but may export to a shared folder.
-    Every review must be kept once and show the deployment it came from.
+    Separate files mean they can never overwrite each other's reviews.
+    Reading the folder must still give every review once, with the
+    deployment it came from.
     """
     folder = tmp_path / "export"
     deployments = {"gae-1": ["a.dcm"], "gae-2": ["b.dcm", "c.dcm"]}
@@ -103,7 +109,12 @@ def test_two_deployments_export_to_one_file(tmp_path: Path) -> None:
             )
         export_reviews(database, folder, deployment_id)
 
-    table = pq.read_table(folder / "reviews.parquet")
+    files = sorted(path.name for path in folder.iterdir())
+    assert files == ["reviews-gae-1.parquet", "reviews-gae-2.parquet"], (
+        f"Expected one export file per deployment, got {files}"
+    )
+
+    table = pq.read_table(folder)
     saved = sorted(
         zip(
             table.column("File").to_pylist(),
@@ -119,3 +130,16 @@ def test_two_deployments_export_to_one_file(tmp_path: Path) -> None:
     assert saved == expected, (
         f"Expected reviews with their deployments {expected}, got {saved}"
     )
+
+
+def test_export_needs_deployment_id(tmp_path: Path) -> None:
+    """
+    Check that exporting without a deployment ID stops with an error.
+
+    Without an ID, every deployment would write to the same file and could
+    overwrite the others' reviews.
+    """
+    folder = tmp_path / "export"
+    with pytest.raises(ValueError, match="deployment ID"):
+        export_reviews(tmp_path / "reviews.sqlite3", folder, "")
+    assert not folder.exists(), "No export file should be written without an ID"

@@ -48,15 +48,24 @@ def database_snapshot(database: Path) -> bytes:
 
 def export_reviews(database: Path, folder: Path, deployment_id: str) -> tuple[int, int]:
     """
-    Add new reviews to reviews.parquet in the export folder.
+    Add new reviews to this deployment's file in the export folder.
 
+    Each deployment writes only its own file, reviews-<deployment_id>.parquet,
+    so deployments that share a folder never overwrite each other's reviews.
     Reviews already in the file are recognised by their UUID and not added again.
 
     Returns:
         The number of reviews added and the total in the file.
 
+    Raises:
+        ValueError: If deployment_id is empty, as deployments would then
+            share one file.
+
     """
-    output = folder / "reviews.parquet"
+    if not deployment_id:
+        msg = "Set a deployment ID, so each deployment has its own export file."
+        raise ValueError(msg)
+    output = folder / f"reviews-{deployment_id}.parquet"
     exported = pq.read_table(output).to_pylist() if output.exists() else []
     seen = {record["Review UUID"] for record in exported}
     added = [
@@ -67,7 +76,7 @@ def export_reviews(database: Path, folder: Path, deployment_id: str) -> tuple[in
     ]
     records = added + exported  # Newest first, like the review history.
     folder.mkdir(parents=True, exist_ok=True)
-    temporary = output.with_suffix(".tmp")
+    temporary = output.with_suffix(".tmp")  # One per deployment, like the file.
     temporary.write_bytes(reviews_parquet(records))
     temporary.replace(output)  # A crash never leaves a half-written file.
     return len(added), len(records)
