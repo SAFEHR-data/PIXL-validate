@@ -102,7 +102,7 @@ def test_generated_example_root_ignores_legacy_example_folders(
 ) -> None:
     """Select the canonical generated root instead of older flat sample folders."""
     root = tmp_path / "outputs"
-    examples = root / "examples"
+    examples = root / "examples" / "multiple-instances"
     study = examples / "study-mr" / "series-mr"
     study.mkdir(parents=True)
     sample = data.get_testdata_file("MR_small.dcm", download=False)
@@ -116,7 +116,7 @@ def test_generated_example_root_ignores_legacy_example_folders(
 
     app = authenticated_app()
 
-    assert app.selectbox[0].options == ["examples"]
+    assert app.selectbox[0].options == ["multiple-instances"]
     assert not app.exception
 
 
