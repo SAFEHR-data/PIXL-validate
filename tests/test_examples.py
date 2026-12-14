@@ -2,19 +2,20 @@
 """Verify that downloaded samples form canonical single-frame studies."""
 
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 import pytest
 from pydicom import data
 
-from dicom.series import scan_dicom_series
+from dicom.series import render_dicom_series, scan_dicom_series
 from examples import download_samples
 
 
-def test_download_samples_creates_multiple_instances_per_series(
+def test_download_samples_creates_multi_series_studies(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Write two genuine single-frame instances per series with matching numbers."""
+    """Create two studies, each with two series of single-frame instances."""
     series_names = ("ultrasound", "nuclear-medicine")
     sample_names = tuple(
         name
@@ -47,17 +48,43 @@ def test_download_samples_creates_multiple_instances_per_series(
 
     download_samples.main()
 
-    scan = scan_dicom_series(tmp_path / "examples" / "multiple-instances")
+    root = tmp_path / "examples" / "multi-series-studies"
+    scan = scan_dicom_series(root)
     assert not scan.warnings
     assert not scan.errors
-    assert {Path(series.study_path).name for series in scan.series} == {
-        "study-ultrasound",
-        "study-nuclear-medicine",
-    }
-    assert len({series.study_uid for series in scan.series}) == len(scan.series)
+    studies = defaultdict(list)
+    for series in scan.series:
+        studies[series.study_path].append(series)
+    assert {Path(study).name for study in studies} == {"study-one", "study-two"}
+    assert len({series.study_uid for series in scan.series}) == len(studies)
     assert len({series.series_uid for series in scan.series}) == len(scan.series)
+    sop_uids = set()
+    for series_items in studies.values():
+        assert {Path(item.series_path).name for item in series_items} == {
+            "series-ultrasound",
+            "series-nuclear-medicine",
+        }
+        assert len({series.study_uid for series in series_items}) == 1
     for series in scan.series:
         assert len(series.instances) == 2  # noqa: PLR2004
         for instance in series.instances:
             assert instance.file_number == instance.instance_number
             assert instance.frame_count == 1
+            sop_uids.add(str(instance.dataset.SOPInstanceUID))
+        assert len(render_dicom_series(root, series).decoded_images) == 2  # noqa: PLR2004
+    assert len(sop_uids) == sum(len(series.instances) for series in scan.series)
+
+
+def test_download_samples_rejects_a_single_series(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A filtered download cannot produce studies with only one series."""
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["download_samples", "--output", str(tmp_path), "--samples", "ultrasound"],
+    )
+    with pytest.raises(SystemExit) as exc:
+        download_samples.main()
+    assert exc.value.code != 0
+    assert not list(tmp_path.iterdir())

@@ -100,9 +100,12 @@ def example_folder() -> Path | None:
     """Offer generated examples as one clean root containing complete studies."""
     root = Path(os.environ.get("DICOM_DIR", "outputs")).resolve()
     examples_root = root / "examples"
-    generated_examples = examples_root / "multiple-instances"
-    if generated_examples.is_dir():
-        root = generated_examples
+    multi_series_examples = examples_root / "multi-series-studies"
+    previous_examples = examples_root / "multiple-instances"
+    if multi_series_examples.is_dir():
+        root = multi_series_examples
+    elif previous_examples.is_dir():
+        root = previous_examples
     elif examples_root.is_dir():
         root = examples_root
     upload_root = Path(os.environ.get("UPLOAD_DIR", "outputs/uploads")).resolve()

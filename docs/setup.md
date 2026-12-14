@@ -16,13 +16,13 @@ make app
 ```
 
 The sample download may need internet access the first time. The downloader
-writes two multi-instance series beneath
-`outputs/examples/multiple-instances/<study>/<series>/`; every DICOM file
-contains one frame and has a numbered filename matching its `InstanceNumber`.
-The generated directory is ignored by Git. Multi-frame samples are not included
-because their frames are not necessarily individual slices. Use these test
-samples for a demo; do not use patient, production, or otherwise identifiable
-DICOM files. The app saves a copy of each reviewed file.
+writes two studies beneath `outputs/examples/multi-series-studies/`, each with
+two series of two single-frame DICOM files. Filenames match `InstanceNumber`.
+These are synthetic composite studies: the same ultrasound and nuclear-medicine
+sample images are reused in each study, with demonstration identifiers; they
+are not real patient studies. The generated directory is ignored by Git.
+Use these test samples for a demo; do not use patient, production, or otherwise
+identifiable DICOM files. The app saves a copy of each reviewed file.
 
 On first launch, `make app` prompts in the terminal to create an administrator
 if none exists. Open <http://localhost:8501>, choose **Admin login**, and use
@@ -35,7 +35,7 @@ is disabled unless an administrator configures an invite code.
 On **Setup**, choose one of these sources:
 
 - **Included examples** offers the generated
-  `outputs/examples/multiple-instances/` study root.
+  `outputs/examples/multi-series-studies/` study root.
 - **Upload a folder** accepts `.dcm` files and subfolders from your computer.
   Uploads are stored under `outputs/uploads/` by default; set `UPLOAD_DIR` to
   change that location. Streamlit limits each file to 200 MB by default.
