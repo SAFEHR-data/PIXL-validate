@@ -292,3 +292,30 @@ def test_series_status_uses_complete_legacy_file_history(tmp_path: Path) -> None
         current.study_path: ["series-a"],
     }
     assert rejected_studies(database, "Research", []) == {}
+
+
+def test_series_status_supports_legacy_schema_and_external_series_path(
+    tmp_path: Path,
+) -> None:
+    """Read legacy file decisions and safely label a series outside the study."""
+    database = tmp_path / "reviews.sqlite3"
+    current = CurrentSeriesReview(
+        "series-a", "/study", "/other/series-a", ("/study/image001.dcm",)
+    )
+    assert reviewed_series(database, "Research") == set()
+    assert rejected_series(database, "Research", [current]) == {}
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("CREATE TABLE reviews (filename TEXT)")
+    assert reviewed_series(database, "Research") == set()
+    assert rejected_series(database, "Research", [current]) == {}
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("DROP TABLE reviews")
+        connection.execute(
+            "CREATE TABLE reviews (use_case TEXT, source_path TEXT, accepted INTEGER)"
+        )
+        connection.execute(
+            "INSERT INTO reviews VALUES (?, ?, ?)",
+            ("Research", current.source_paths[0], 0),
+        )
+    assert reviewed_series(database, "Research") == set()
+    assert rejected_series(database, "Research", [current]) == {"/study": ["series-a"]}

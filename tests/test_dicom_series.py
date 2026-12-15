@@ -2,6 +2,7 @@
 """Discover and preview DICOM series from canonical folders and ZIPs."""
 
 import zipfile
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -9,7 +10,7 @@ import pytest
 from pydicom.dataset import Dataset, FileMetaDataset
 from pydicom.uid import UID, ExplicitVRLittleEndian, MRImageStorage
 
-from dicom.series import render_dicom_series, scan_dicom_series
+from dicom.series import _order_instances, render_dicom_series, scan_dicom_series
 
 
 def make_dataset(  # noqa: PLR0913
@@ -220,3 +221,131 @@ def test_missing_numeric_filename_part_is_reported(
         "filename must contain an instance number" in warning
         for warning in scan.warnings
     )
+
+
+def test_missing_metadata_and_invalid_file_are_reported(tmp_path: Path) -> None:
+    """Keep usable metadata with missing identifiers and report unreadable files."""
+    dataset = make_dataset()
+    del dataset.StudyInstanceUID
+    del dataset.SeriesInstanceUID
+    del dataset.InstanceNumber
+    dataset.NumberOfFrames = 0
+    write_dataset(tmp_path / "study" / "series" / "image001.dcm", dataset)
+    (tmp_path / "study" / "series" / "bad002.dcm").write_bytes(b"not DICOM")
+
+    scan = scan_dicom_series(tmp_path)
+
+    assert len(scan.series) == 1
+    assert scan.series[0].study_uid == scan.series[0].series_uid == ""
+    assert scan.series[0].instances[0].frame_count is None
+    assert any("missing StudyInstanceUID" in item for item in scan.warnings)
+    assert any("missing SeriesInstanceUID" in item for item in scan.warnings)
+    assert any("invalid InstanceNumber" in item for item in scan.warnings)
+    assert any("invalid NumberOfFrames" in item for item in scan.warnings)
+    assert len(scan.errors) == 1
+    assert "bad002.dcm: could not read DICOM metadata" in scan.errors[0]
+
+
+def test_layout_reports_mixed_and_split_identities(tmp_path: Path) -> None:
+    """Warn when folder hierarchy and DICOM identities disagree."""
+    for study, series, name, study_uid, series_uid in (
+        ("a", "one", "image001.dcm", "1.2.3", "1.2.3.4"),
+        ("a", "one", "image002.dcm", "1.2.9", "1.2.9.4"),
+        ("b", "two", "image001.dcm", "1.2.3", "1.2.3.5"),
+    ):
+        write_dataset(
+            tmp_path / study / series / name,
+            make_dataset(study_uid=study_uid, series_uid=series_uid),
+        )
+    scan = scan_dicom_series(tmp_path)
+    assert any("study directory contains multiple" in item for item in scan.warnings)
+    assert any("series directory contains multiple" in item for item in scan.warnings)
+    assert any(
+        "appears in multiple study directories" in item for item in scan.warnings
+    )
+
+
+def test_excess_hierarchy_depth_is_reported(tmp_path: Path) -> None:
+    """Preserve the enclosing study path for a deeper-than-expected hierarchy."""
+    write_dataset(
+        tmp_path / "site" / "patient" / "study" / "series" / "image001.dcm",
+        make_dataset(),
+    )
+    scan = scan_dicom_series(tmp_path)
+    assert (
+        scan.series[0].study_path
+        == (tmp_path / "site" / "patient" / "study").as_posix()
+    )
+    assert any("expected [patient/]study/series" in item for item in scan.warnings)
+
+
+@pytest.mark.parametrize(
+    "geometry",
+    ["missing", "shape", "orientation", "zero_normal", "duplicate_position"],
+)
+def test_invalid_geometry_falls_back_to_instance_numbers(
+    tmp_path: Path, geometry: str
+) -> None:
+    """Avoid trusting unusable slice geometry when instance numbers are unique."""
+    for number in (1, 2):
+        dataset = make_dataset(instance=number)
+        if geometry == "missing":
+            del dataset.ImagePositionPatient
+        elif geometry == "shape":
+            dataset.ImagePositionPatient = [0, 0]
+        elif geometry == "orientation" and number != 1:
+            dataset.ImageOrientationPatient = [0, 1, 0, 1, 0, 0]
+        elif geometry == "zero_normal":
+            dataset.ImageOrientationPatient = [1, 0, 0, 1, 0, 0]
+        elif geometry == "duplicate_position":
+            dataset.ImagePositionPatient = [0, 0, 0]
+        write_dataset(tmp_path / "study" / "series" / f"image{number:03}.dcm", dataset)
+
+    scan = scan_dicom_series(tmp_path)
+    assert [item.instance_number for item in scan.series[0].instances] == [1, 2]
+    assert scan.series[0].ordering_error is None
+
+
+def test_order_falls_back_to_filenames_or_refuses_ambiguous_series(
+    tmp_path: Path,
+) -> None:
+    """Use unique filenames as a fallback; do not preview ambiguous ordering."""
+    for number in (1, 2):
+        dataset = make_dataset(instance=number, position=0)
+        dataset.InstanceNumber = 1
+        write_dataset(tmp_path / "study" / "series" / f"image{number:03}.dcm", dataset)
+    scan = scan_dicom_series(tmp_path)
+    assert any("using unique filename numbers" in item for item in scan.warnings)
+    assert [item.file_number for item in scan.series[0].instances] == [1, 2]
+
+    records = list(scan.series[0].instances)
+    records[1] = replace(records[1], file_number=1)
+    ordered, error, warning = _order_instances(records)
+    assert error is not None
+    assert "Cannot determine slice order" in error
+    assert warning is None
+    display = render_dicom_series(
+        tmp_path,
+        replace(scan.series[0], instances=tuple(ordered), ordering_error=error),
+    )
+    assert not display.images
+    assert display.metadata
+
+
+def test_preview_skips_instances_without_pixels(tmp_path: Path) -> None:
+    """Find image endpoints past metadata-only instances or return no images."""
+    for number in range(1, 5):
+        dataset = make_dataset(instance=number, pixel=number)
+        if number in (1, 4):
+            del dataset.PixelData
+        write_dataset(tmp_path / "study" / "series" / f"image{number:03}.dcm", dataset)
+    series = scan_dicom_series(tmp_path).series[0]
+    display = render_dicom_series(tmp_path, series)
+    assert [item.dataset.InstanceNumber for item in display.decoded_images] == [2, 3]
+
+    for number in (2, 3):
+        dataset = make_dataset(instance=number)
+        del dataset.PixelData
+        write_dataset(tmp_path / "study" / "series" / f"image{number:03}.dcm", dataset)
+    display = render_dicom_series(tmp_path, scan_dicom_series(tmp_path).series[0])
+    assert not display.images

@@ -5,11 +5,13 @@ import os
 import zipfile
 from io import BytesIO
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from pydicom import data, dcmread
 from streamlit.testing.v1 import AppTest
 
+from pixl_validate.data_source import example_folder
 from pixl_validate.folders import folder_use_case
 from pixl_validate.reviews import reviewed_files
 from tests.test_support import authenticated_app
@@ -124,6 +126,25 @@ def test_generated_example_root_ignores_legacy_example_folders(
 
     assert app.selectbox[0].options == ["patient-studies-250"]
     assert not app.exception
+
+
+@pytest.mark.parametrize(
+    "folder", ["patient-studies", "multi-series-studies", "multiple-instances", ""]
+)
+def test_legacy_generated_example_roots_are_supported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, folder: str
+) -> None:
+    """Keep earlier generated example roots usable when newer roots are absent."""
+    root = tmp_path / "outputs"
+    examples = root / "examples" / folder
+    examples.mkdir(parents=True)
+    (examples / "image001.dcm").write_bytes(b"example")
+    monkeypatch.setenv("DICOM_DIR", str(root))
+    monkeypatch.setenv("UPLOAD_DIR", str(tmp_path / "uploads"))
+    with patch(
+        "pixl_validate.data_source.st.selectbox", return_value=examples.resolve()
+    ):
+        assert example_folder() == examples.resolve()
 
 
 def test_jpeg_ls_dicom_in_zip_can_be_reviewed(

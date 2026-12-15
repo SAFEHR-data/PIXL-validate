@@ -32,3 +32,18 @@ def test_version_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("PIXL_VALIDATE_COMMIT", raising=False)
     with patch("shutil.which", return_value=None):
         assert app_version() == "unknown"
+
+
+@pytest.mark.parametrize(
+    "error", [OSError("git unavailable"), subprocess.CalledProcessError(1, "git")]
+)
+def test_git_failure_returns_unknown(
+    monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    """Git failures do not prevent saving a review."""
+    monkeypatch.delenv("PIXL_VALIDATE_COMMIT", raising=False)
+    with (
+        patch("shutil.which", return_value="git"),
+        patch.object(subprocess, "run", side_effect=error),
+    ):
+        assert app_version() == "unknown"
