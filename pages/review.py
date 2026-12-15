@@ -4,7 +4,7 @@
 import base64
 import os
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from html import escape
 from pathlib import Path
 
@@ -22,8 +22,8 @@ from dicom.series import (
     DicomSeriesRecord,
     DicomSeriesScan,
     render_dicom_series,
-    scan_dicom_series,
 )
+from pixl_validate.data_source import review_sources
 from pixl_validate.reviews import (
     CurrentSeriesReview,
     rejected_series,
@@ -77,10 +77,13 @@ def main() -> None:
         use_case=use_case,
     )
     _show_page_header(validator, use_case, directory)
+    study = st.session_state.get("review_study")
+    if study is not None:
+        st.caption(f"Reviewing study: {study[0]}")
     show_review_message()
     try:
         scan, reviewed, series_reviewed, rejected = _load_review_queue(
-            database, use_case, directory
+            database, use_case, directory, study
         )
     except (sqlite3.Error, OSError, ValueError) as exc:
         st.error(f"Could not load reviews: {exc}")
@@ -91,6 +94,9 @@ def main() -> None:
         st.info("Fix unreadable DICOM files before reviewing this source.")
         return
 
+    if study is not None and not scan.series:
+        st.error("The selected study is no longer available. Choose a study in Setup.")
+        return
     series_to_review = _unreviewed_series(scan, reviewed, series_reviewed)
     show_rejected_studies(rejected, directory)
     if not series_to_review:
@@ -120,12 +126,24 @@ def _show_page_header(validator: str, use_case: str, directory: Path) -> None:
 
 
 def _load_review_queue(
-    database: Path, use_case: str, directory: Path
+    database: Path,
+    use_case: str,
+    directory: Path,
+    study: tuple[str, str] | None = None,
 ) -> tuple[DicomSeriesScan, set[str], set[str], dict[str, list[str]]]:
     """Load prior decisions, discover current series, and find rejected studies."""
     reviewed = reviewed_files(database, use_case)
     series_reviewed = reviewed_series(database, use_case)
     scan = review_sources(directory)
+    if study is not None:
+        scan = replace(
+            scan,
+            series=tuple(
+                series
+                for series in scan.series
+                if (series.study_path, series.study_uid) == study
+            ),
+        )
     current_series = [
         CurrentSeriesReview(
             key=series.key,
@@ -250,15 +268,6 @@ def show_review_message() -> None:
             st.success(message)
         else:
             st.error(message)
-
-
-def review_sources(directory: Path) -> DicomSeriesScan:
-    """Scan all source instances and return their DICOM series."""
-    upload_root = Path(os.environ.get("UPLOAD_DIR", "outputs/uploads")).resolve()
-    exclusions = (
-        () if directory.resolve().is_relative_to(upload_root) else (upload_root,)
-    )
-    return scan_dicom_series(directory, exclude_paths=exclusions)
 
 
 def show_scan_issues(scan: DicomSeriesScan) -> None:

@@ -158,6 +158,54 @@ def test_zoom_button_opens_full_resolution_view(dashboard: AppTest) -> None:
     assert not dashboard.exception
 
 
+def test_study_scope_shares_decisions_with_folder_scope(review_files: Path) -> None:
+    """Review one study, then resume the remaining work in folder mode."""
+    other_series = review_files / "other-study" / "series-other"
+    other_series.mkdir(parents=True)
+    dataset = dcmread(review_files / "study" / "series-ct" / "CT001.dcm")
+    dataset.StudyInstanceUID = "1.2.4"
+    dataset.SeriesInstanceUID = "1.2.4.1"
+    dataset.SeriesDescription = "Other study series"
+    dataset.SOPInstanceUID = "1.2.4.1.1"
+    dataset.file_meta.MediaStorageSOPInstanceUID = dataset.SOPInstanceUID
+    dataset.save_as(other_series / "CT001.dcm", enforce_file_format=True)
+
+    app = authenticated_app(15)
+    app.radio[1].set_value("One study").run()
+    study_option = next(
+        option for option in app.selectbox[1].options if option.startswith("study —")
+    )
+    app.selectbox[1].select(study_option).run()
+    app.text_input[0].input("Research")
+    app.button[0].click().run()
+    assert all(
+        "Other study series" not in option for option in app.selectbox[0].options
+    )
+    assert len(app.selectbox[0].options) == 2  # noqa: PLR2004
+    click_review_button(app, "Valid: no PID found")
+    app.switch_page("pages/setup.py").run()
+    app.radio[1].set_value("Entire folder").run()
+    app.button[0].click().run()
+    assert len(app.selectbox[0].options) == 2  # noqa: PLR2004
+    assert any("Other study series" in option for option in app.selectbox[0].options)
+    assert not app.exception
+
+
+def test_missing_selected_study_cannot_fall_back_to_folder(review_files: Path) -> None:
+    """Stop review if the selected study disappears after setup."""
+    app = authenticated_app(15)
+    app.radio[1].set_value("One study").run()
+    app.text_input[0].input("Research")
+    app.button[0].click().run()
+    (review_files / "study").rename(review_files / "renamed-study")
+    app.run()
+    assert any(
+        "selected study is no longer available" in item.value for item in app.error
+    )
+    assert not any(button.label == "Valid: no PID found" for button in app.button)
+    assert not app.exception
+
+
 def test_rejected_series_keeps_study_in_queue_and_survives_restart(
     review_files: Path,
 ) -> None:

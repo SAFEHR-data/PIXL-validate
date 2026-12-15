@@ -102,7 +102,7 @@ def test_generated_example_root_ignores_legacy_example_folders(
 ) -> None:
     """Select the canonical generated root instead of older flat sample folders."""
     root = tmp_path / "outputs"
-    examples = root / "examples" / "multi-series-studies"
+    examples = root / "examples" / "patient-studies"
     study = examples / "study-mr" / "series-mr"
     study.mkdir(parents=True)
     sample = data.get_testdata_file("MR_small.dcm", download=False)
@@ -119,7 +119,7 @@ def test_generated_example_root_ignores_legacy_example_folders(
 
     app = authenticated_app()
 
-    assert app.selectbox[0].options == ["multi-series-studies"]
+    assert app.selectbox[0].options == ["patient-studies"]
     assert not app.exception
 
 
@@ -155,6 +155,45 @@ def test_jpeg_ls_dicom_in_zip_can_be_reviewed(
     assert "Compressed MR" in app.selectbox[0].options[0]
     assert len(app.get("image")) == 1
     assert not app.error
+    assert not app.exception
+
+
+def test_study_scope_selects_one_study_inside_zip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Select a virtual study within a ZIP without reviewing its siblings."""
+    mount = tmp_path / "mount"
+    mount.mkdir()
+    sample = data.get_testdata_file("MR_small.dcm", download=False)
+    assert isinstance(sample, str)
+    with zipfile.ZipFile(mount / "studies.zip", "w") as archive:
+        for number in (1, 2):
+            archive.writestr(
+                f"patient/study{number}/series/image001.dcm",
+                dicom_bytes(
+                    sample,
+                    study_uid=f"1.2.{number}",
+                    series_uid=f"1.2.{number}.1",
+                    instance=1,
+                    description=f"Study {number}",
+                ),
+            )
+    monkeypatch.setenv("DICOM_MOUNTS", str(mount))
+    monkeypatch.setenv("DICOM_DIR", str(tmp_path / "examples"))
+    monkeypatch.setenv("REVIEW_DB", str(tmp_path / "reviews.sqlite3"))
+
+    app = authenticated_app(15)
+    app.radio[0].set_value("Mounted folders").run()
+    app.radio[1].set_value("One study").run()
+    study = next(option for option in app.selectbox[1].options if "study2" in option)
+    app.selectbox[1].select(study).run()
+    app.text_input[0].input("Research")
+    app.button[0].click().run()
+
+    assert len(app.selectbox[0].options) == 1
+    assert "Study 2" in app.selectbox[0].options[0]
+    click_review_button(app, "Valid: no PID found")
+    assert any("No unreviewed DICOM series" in item.value for item in app.info)
     assert not app.exception
 
 

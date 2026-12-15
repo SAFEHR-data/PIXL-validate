@@ -6,7 +6,8 @@ flowchart TD
     accDescr: One valid or invalid decision is saved per DICOM series. The study is rejected only after all its current series are reviewed and at least one series' latest decision is invalid.
 
     signIn["Sign in as a reviewer"] --> setup["Choose a source root<br/>Examples · Upload · Mounted folders"]
-    setup --> useCase["Enter a use case"]
+    setup --> scope["Choose the entire folder or one study"]
+    scope --> useCase["Enter a use case"]
     useCase --> select["Select an unreviewed DICOM series"]
     select --> inspect["Inspect first and last series images<br/>and first-instance metadata"]
     inspect --> decision{"Record a decision<br/>Optional notes"}
@@ -23,7 +24,8 @@ flowchart TD
 
 1. Sign in on **Login** with a reviewer account.
 2. On **Setup**, select an example, upload a folder, or choose a mounted
-   folder. Enter a use case and select **Start reviewing**.
+   folder. Choose **Entire folder** or **One study**, enter a use case and select
+   **Start reviewing**. In study mode, choose the study path and UID.
 3. On **Review**, select a DICOM series. Inspect its first and last decoded
    images and the metadata from its first instance. Choose **Zoom** below an
    image to open its full-resolution view; scroll to zoom and drag to pan.
@@ -37,14 +39,19 @@ patient-level directory:
 
 ```text
 source_root/
-  patient_dir/                 # optional
-    study_dir/
-      series_dir/
-        MR000.dcm
-        MR001.dcm
-  another_study/
-    another_series/
-      CT001.dcm
+  patient_001/                 # patient folder is optional
+    study_001/
+      ultrasound/
+        image001.dcm
+        image002.dcm
+      nuclear_medicine/
+        image003.dcm
+        image005.dcm
+  patient_002/
+    study_001/
+      ultrasound/
+        image001.dcm
+        image002.dcm
 ```
 
 The same hierarchy may be inside a ZIP archive. Each instance filename should
@@ -78,7 +85,8 @@ series counts as reviewed only when all of its current DICOM files have
 file-level decisions; a partially reviewed legacy series remains in the queue.
 
 Review a folder per use case; use a different use case to start a separate
-queue.
+queue. Folder and study modes share decisions for the same use case; switching
+scope does not start a new review or re-offer already reviewed series.
 
 ## View the summary
 

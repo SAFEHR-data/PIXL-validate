@@ -6,8 +6,18 @@ from pathlib import Path
 
 import streamlit as st
 
+from dicom.series import DicomSeriesScan, scan_dicom_series
 from pixl_validate.sources import list_dicoms, source_path
 from pixl_validate.uploads import save_uploads
+
+
+def review_sources(directory: Path) -> DicomSeriesScan:
+    """Scan source instances, excluding unrelated uploaded batches."""
+    upload_root = Path(os.environ.get("UPLOAD_DIR", "outputs/uploads")).resolve()
+    exclusions = (
+        () if directory.resolve().is_relative_to(upload_root) else (upload_root,)
+    )
+    return scan_dicom_series(directory, exclude_paths=exclusions)
 
 
 def select_source() -> Path | None:
@@ -100,9 +110,12 @@ def example_folder() -> Path | None:
     """Offer generated examples as one clean root containing complete studies."""
     root = Path(os.environ.get("DICOM_DIR", "outputs")).resolve()
     examples_root = root / "examples"
+    patient_studies = examples_root / "patient-studies"
     multi_series_examples = examples_root / "multi-series-studies"
     previous_examples = examples_root / "multiple-instances"
-    if multi_series_examples.is_dir():
+    if patient_studies.is_dir():
+        root = patient_studies
+    elif multi_series_examples.is_dir():
         root = multi_series_examples
     elif previous_examples.is_dir():
         root = previous_examples

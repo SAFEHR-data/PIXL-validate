@@ -7,7 +7,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from pixl_validate.data_source import select_source
+from pixl_validate.data_source import review_sources, select_source
 from pixl_validate.folders import folder_use_case, save_folder_use_case
 from pixl_validate.session import set_flash, show_flash
 
@@ -20,6 +20,45 @@ show_flash()
 directory = select_source()
 if directory is None:
     st.stop()
+
+scope = st.radio(
+    "Review scope",
+    ("Entire folder", "One study"),
+    help="Choose whether this review includes every study or one selected study.",
+    horizontal=True,
+    key=f"review_scope:{directory}",
+)
+selected_study = None
+if scope == "One study":
+    try:
+        scan = review_sources(directory)
+    except (OSError, ValueError) as exc:
+        st.error(f"Could not discover studies: {exc}")
+        st.stop()
+    if scan.unreadable_archives:
+        st.warning(
+            "Some ZIP files could not be read: "
+            + ", ".join(map(str, scan.unreadable_archives))
+        )
+    if scan.errors:
+        for error in scan.errors:
+            st.error(error)
+        st.info("Fix unreadable DICOM files before reviewing this source.")
+        st.stop()
+    studies = sorted({(series.study_path, series.study_uid) for series in scan.series})
+    if not studies:
+        st.info("No DICOM studies found in this folder.")
+        st.stop()
+    selected_study = st.selectbox(
+        "Study",
+        studies,
+        format_func=lambda study, source=directory: (
+            f"{Path(study[0]).relative_to(source).as_posix()}"
+            f" — {study[1] or 'Study UID unavailable'}"
+        ),
+        key=f"study:{directory}",
+    )
+
 database = Path(os.environ.get("REVIEW_DB", "outputs/reviews.sqlite3"))
 try:
     existing_use_case = folder_use_case(database, directory)
@@ -52,6 +91,7 @@ if submitted:
         else:
             st.session_state["use_case"] = use_case
             st.session_state["directory"] = str(directory)
+            st.session_state["review_study"] = selected_study
             set_flash(f"Review started for {use_case}.")
             st.switch_page("pages/review.py")
     else:

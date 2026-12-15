@@ -15,7 +15,7 @@ SAMPLES = {
     "ultrasound": ("examples_rgb_color.dcm", "examples_jpeg2k.dcm"),
     "nuclear-medicine": ("JPEG2000.dcm", "JPGExtended.dcm"),
 }
-STUDIES = ("study-one", "study-two")
+PATIENTS = ("patient_001", "patient_002", "patient_003")
 MIN_SERIES_PER_STUDY = 2
 
 
@@ -42,15 +42,15 @@ def main() -> None:
     if len(set(args.samples)) != len(args.samples):
         parser.error("Each example series may only be selected once.")
 
-    for study_name in STUDIES:
+    for patient_name in PATIENTS:
         for series_number, series_name in enumerate(args.samples, start=1):
-            _write_series(parser, args.output, study_name, series_name, series_number)
+            _write_series(parser, args.output, patient_name, series_name, series_number)
 
 
 def _write_series(
     parser: argparse.ArgumentParser,
     output: Path,
-    study_name: str,
+    patient_name: str,
     series_name: str,
     series_number: int,
 ) -> None:
@@ -86,27 +86,28 @@ def _write_series(
             parser.error(f"{name} is missing a required DICOM instance UID.")
         source_series_uids.add((study_uid, series_uid))
         source_sop_uids.add(sop_uid)
-        dataset.PatientName = f"Demo^{study_name}"
-        dataset.PatientID = study_name
-        dataset.StudyID = study_name
-        dataset.StudyDescription = f"Demonstration {study_name}"
-        dataset.StudyInstanceUID = _example_uid(study_name, "study")
-        dataset.SeriesInstanceUID = _example_uid(study_name, series_name)
+        dataset.PatientName = f"Demo^{patient_name}"
+        dataset.PatientID = patient_name
+        dataset.StudyID = "study_001"
+        dataset.StudyDescription = f"Demonstration study for {patient_name}"
+        dataset.StudyInstanceUID = _example_uid(patient_name, "study_001")
+        dataset.SeriesInstanceUID = _example_uid(patient_name, series_name)
         dataset.SeriesNumber = series_number
         dataset.SeriesDescription = f"Demonstration {series_name}"
         dataset.SOPInstanceUID = _example_uid(
-            study_name, f"{series_name}-instance-{instance_number}"
+            patient_name, f"{series_name}-instance-{instance_number}"
         )
         dataset.file_meta.MediaStorageSOPInstanceUID = dataset.SOPInstanceUID
         dataset.InstanceNumber = instance_number
         datasets.append(dataset)
-        filename = f"{dataset.Modality}{instance_number:03}.dcm"
+        filename = f"image{instance_number:03}.dcm"
         destinations.append(
             output
             / "examples"
-            / "multi-series-studies"
-            / study_name
-            / f"series-{series_name}"
+            / "patient-studies"
+            / patient_name
+            / "study_001"
+            / series_name.replace("-", "_")
             / filename
         )
 

@@ -16,7 +16,7 @@ make app
 ```
 
 The sample download may need internet access the first time. The downloader
-writes two studies beneath `outputs/examples/multi-series-studies/`, each with
+writes three studies beneath `outputs/examples/patient-studies/`, each with
 two series of two single-frame DICOM files. Filenames match `InstanceNumber`.
 These are synthetic composite studies: the same ultrasound and nuclear-medicine
 sample images are reused in each study, with demonstration identifiers; they
@@ -34,8 +34,8 @@ is disabled unless an administrator configures an invite code.
 
 On **Setup**, choose one of these sources:
 
-- **Included examples** offers the generated
-  `outputs/examples/multi-series-studies/` study root.
+- **Included examples** offers the generated `outputs/examples/patient-studies/`
+  study root.
 - **Upload a folder** accepts `.dcm` files and subfolders from your computer.
   Uploads are stored under `outputs/uploads/` by default; set `UPLOAD_DIR` to
   change that location. Streamlit limits each file to 200 MB by default.
@@ -57,7 +57,9 @@ On **Setup**, choose one of these sources:
   reported in a warning. `MAX_DICOM_BYTES` (default 2 GiB) limits the
   uncompressed size of a single zipped DICOM file.
 
-Select a folder, enter a use case, and choose **Start reviewing**. The saved
+Select a folder, then choose **Entire folder** or **One study** under
+**Review scope**. For one study, select its path and UID, including for studies
+inside ZIP archives. Enter a use case and choose **Start reviewing**. The saved
 use case is reused for that folder; choose **Edit use case** to change it.
 Use case names are case-sensitive.
 

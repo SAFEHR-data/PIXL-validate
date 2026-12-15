@@ -15,7 +15,7 @@ from examples import download_samples
 def test_download_samples_creates_multi_series_studies(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Create two studies, each with two series of single-frame instances."""
+    """Create three studies, each with two series of single-frame instances."""
     series_names = ("ultrasound", "nuclear-medicine")
     sample_names = tuple(
         name
@@ -48,26 +48,31 @@ def test_download_samples_creates_multi_series_studies(
 
     download_samples.main()
 
-    root = tmp_path / "examples" / "multi-series-studies"
+    root = tmp_path / "examples" / "patient-studies"
     scan = scan_dicom_series(root)
     assert not scan.warnings
     assert not scan.errors
     studies = defaultdict(list)
     for series in scan.series:
         studies[series.study_path].append(series)
-    assert {Path(study).name for study in studies} == {"study-one", "study-two"}
+    assert {Path(study).relative_to(root).as_posix() for study in studies} == {
+        "patient_001/study_001",
+        "patient_002/study_001",
+        "patient_003/study_001",
+    }
     assert len({series.study_uid for series in scan.series}) == len(studies)
     assert len({series.series_uid for series in scan.series}) == len(scan.series)
     sop_uids = set()
     for series_items in studies.values():
         assert {Path(item.series_path).name for item in series_items} == {
-            "series-ultrasound",
-            "series-nuclear-medicine",
+            "ultrasound",
+            "nuclear_medicine",
         }
         assert len({series.study_uid for series in series_items}) == 1
     for series in scan.series:
         assert len(series.instances) == 2  # noqa: PLR2004
         for instance in series.instances:
+            assert Path(instance.name).name.startswith("image")
             assert instance.file_number == instance.instance_number
             assert instance.frame_count == 1
             sop_uids.add(str(instance.dataset.SOPInstanceUID))
