@@ -102,7 +102,7 @@ def test_generated_example_root_ignores_legacy_example_folders(
 ) -> None:
     """Select the canonical generated root instead of older flat sample folders."""
     root = tmp_path / "outputs"
-    examples = root / "examples" / "patient-studies"
+    examples = root / "examples" / "patient-studies-250"
     study = examples / "study-mr" / "series-mr"
     study.mkdir(parents=True)
     sample = data.get_testdata_file("MR_small.dcm", download=False)
@@ -114,12 +114,15 @@ def test_generated_example_root_ignores_legacy_example_folders(
     old_examples = root / "examples" / "multiple-instances" / "old-study"
     old_examples.mkdir(parents=True)
     (old_examples / "MR001.dcm").write_bytes(Path(sample).read_bytes())
+    old_patients = root / "examples" / "patient-studies" / "old-study"
+    old_patients.mkdir(parents=True)
+    (old_patients / "MR001.dcm").write_bytes(Path(sample).read_bytes())
     monkeypatch.setenv("DICOM_DIR", str(root))
     monkeypatch.setenv("UPLOAD_DIR", str(tmp_path / "uploads"))
 
     app = authenticated_app()
 
-    assert app.selectbox[0].options == ["patient-studies"]
+    assert app.selectbox[0].options == ["patient-studies-250"]
     assert not app.exception
 
 
