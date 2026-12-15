@@ -37,6 +37,49 @@ def dicom_metadata(dicom_data: bytes) -> dict[str, str]:
     return metadata
 
 
+def create_reviews_table(connection: sqlite3.Connection) -> None:
+    """
+    Create the reviews table, or bring a table from an older version up to date.
+
+    Older tables get the columns added since, and their reviews get a UUID.
+    The export needs this too, so an old database can be exported before
+    anyone saves a new review in it.
+    """
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS reviews (
+            id INTEGER PRIMARY KEY,
+            filename TEXT NOT NULL,
+            dicom_data BLOB NOT NULL,
+            validator TEXT NOT NULL,
+            accepted INTEGER NOT NULL CHECK (accepted IN (0, 1)),
+            notes TEXT NOT NULL,
+            reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+        """,
+    )
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(reviews)")}
+    for column in (
+        "use_case",
+        "source_path",
+        *DICOM_TAGS,
+        "app_version",
+        "review_uuid",
+    ):
+        if column not in columns:
+            connection.execute(
+                f"ALTER TABLE reviews ADD COLUMN {column} TEXT NOT NULL DEFAULT ''",
+            )
+    if "review_uuid" not in columns:  # Give existing reviews an ID.
+        connection.executemany(
+            "UPDATE reviews SET review_uuid = ? WHERE rowid = ?",
+            [
+                (str(uuid4()), rowid)
+                for (rowid,) in connection.execute("SELECT rowid FROM reviews")
+            ],
+        )
+
+
 def save_review(  # noqa: PLR0913 - Keep the stored fields explicit at the call site.
     database: Path,
     *,
@@ -56,39 +99,7 @@ def save_review(  # noqa: PLR0913 - Keep the stored fields explicit at the call 
 
     database.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(database)) as connection, connection:
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS reviews (
-                id INTEGER PRIMARY KEY,
-                filename TEXT NOT NULL,
-                dicom_data BLOB NOT NULL,
-                validator TEXT NOT NULL,
-                accepted INTEGER NOT NULL CHECK (accepted IN (0, 1)),
-                notes TEXT NOT NULL,
-                reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )
-            """,
-        )
-        columns = {row[1] for row in connection.execute("PRAGMA table_info(reviews)")}
-        for column in (
-            "use_case",
-            "source_path",
-            *DICOM_TAGS,
-            "app_version",
-            "review_uuid",
-        ):
-            if column not in columns:
-                connection.execute(
-                    f"ALTER TABLE reviews ADD COLUMN {column} TEXT NOT NULL DEFAULT ''",
-                )
-        if "review_uuid" not in columns:  # Give existing reviews an ID.
-            connection.executemany(
-                "UPDATE reviews SET review_uuid = ? WHERE rowid = ?",
-                [
-                    (str(uuid4()), rowid)
-                    for (rowid,) in connection.execute("SELECT rowid FROM reviews")
-                ],
-            )
+        create_reviews_table(connection)
         connection.execute(
             """
             INSERT INTO reviews

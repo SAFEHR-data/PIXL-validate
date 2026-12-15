@@ -12,7 +12,7 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from pixl_validate.reviews import review_history
+from pixl_validate.reviews import create_reviews_table, review_history
 
 
 def reviews_parquet(records: list[dict[str, str]]) -> bytes:
@@ -65,14 +65,16 @@ def export_reviews(database: Path, folder: Path, deployment_id: str) -> tuple[in
     if not deployment_id:
         msg = "Set a deployment ID, so each deployment has its own export file."
         raise ValueError(msg)
+    if database.exists():
+        with closing(sqlite3.connect(database)) as connection, connection:
+            create_reviews_table(connection)
     output = folder / f"reviews-{deployment_id}.parquet"
     exported = pq.read_table(output).to_pylist() if output.exists() else []
     seen = {record["Review UUID"] for record in exported}
     added = [
         {**record, "Deployment": deployment_id}
         for record in review_history(database)
-        # Reviews saved before UUIDs existed get one at the app's next save.
-        if record["Review UUID"] and record["Review UUID"] not in seen
+        if record["Review UUID"] not in seen
     ]
     records = added + exported  # Newest first, like the review history.
     folder.mkdir(parents=True, exist_ok=True)
