@@ -42,6 +42,34 @@ login**, and use **Manage users** to create reviewer accounts (or share
 To deploy a new version, pull the changes and run
 `docker compose up --build -d` again; data in the named volumes is kept.
 
+## Preview the Django app
+
+The Django app that will replace the Streamlit app runs alongside it on
+`WEB_PORT`. It has its own Postgres database (`db`), applies migrations at
+start-up (`migrate`), and scans DICOM sources in a background `worker`. It
+reads the same FTPS uploads, read-only. Set `SECRET_KEY`, `POSTGRES_PASSWORD`,
+`WEB_PORT` and `ALLOWED_HOSTS` in `.env` first: Compose refuses to start
+without them.
+
+Create an administrator, then find and scan the DICOM sources:
+
+```sh
+docker compose exec web python manage.py createsuperuser
+docker compose exec web python manage.py discover_sources
+docker compose exec web python manage.py scan_source /data/ftps/<extract-folder>
+```
+
+`discover_sources` lists every mounted folder of DICOM files or zips, and the
+included examples, without reading any DICOM data. `scan_source` takes a
+folder path that `discover_sources` printed and scans it in the foreground. Add
+`--enqueue` to hand the scan to the worker instead. Open
+`http://<host>:<WEB_PORT>/admin/` to browse the scanned studies, series and any
+scan issues. Review pages are not available in the Django app yet.
+
+Leave `SECURE_COOKIES` false while the app is served over plain HTTP, or
+sign-in fails. Set it and `BEHIND_TLS_PROXY` to true once a TLS proxy serves
+the app over HTTPS.
+
 ## Upload DICOM data over FTPS
 
 The FTPS server uses implicit FTPS (TLS from connection start, not SFTP).
