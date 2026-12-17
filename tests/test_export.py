@@ -13,6 +13,7 @@ from pixl_validate.reviews import save_review
 @pytest.mark.parametrize(
     ("first", "second", "expected"),
     [
+        pytest.param([], [], (0, 0), id="0 present, 0 added"),
         pytest.param([], ["a.dcm"], (1, 1), id="0 present, 1 added"),
         pytest.param(["a.dcm", "b.dcm"], [], (0, 2), id="2 present, 0 added"),
         pytest.param(["a.dcm"], ["b.dcm", "c.dcm"], (2, 3), id="1 present, 2 added"),
@@ -86,7 +87,19 @@ def test_unique_uuids(tmp_path: Path) -> None:
     )
 
 
-def test_two_deployments_export_to_one_folder(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "deployments",
+    [
+        pytest.param(
+            {"gae-1": ["a.dcm"], "gae-2": ["b.dcm", "c.dcm"]}, id="both have reviews"
+        ),
+        pytest.param({"gae-1": [], "gae-2": ["b.dcm"]}, id="first has no reviews"),
+        pytest.param({"gae-1": [], "gae-2": []}, id="both have no reviews"),
+    ],
+)
+def test_two_deployments_export_to_one_folder(
+    tmp_path: Path, deployments: dict[str, list[str]]
+) -> None:
     """
     Check that two deployments sharing a folder each write their own file.
 
@@ -96,7 +109,6 @@ def test_two_deployments_export_to_one_folder(tmp_path: Path) -> None:
     deployment it came from.
     """
     folder = tmp_path / "export"
-    deployments = {"gae-1": ["a.dcm"], "gae-2": ["b.dcm", "c.dcm"]}
     for deployment_id, filenames in deployments.items():
         database = tmp_path / f"{deployment_id}.sqlite3"
         for filename in filenames:
@@ -110,8 +122,13 @@ def test_two_deployments_export_to_one_folder(tmp_path: Path) -> None:
         export_reviews(database, folder, deployment_id)
 
     files = sorted(path.name for path in folder.iterdir())
-    assert files == ["reviews-gae-1.parquet", "reviews-gae-2.parquet"], (
-        f"Expected one export file per deployment, got {files}"
+    expected_files = [
+        f"reviews-{deployment_id}.parquet"
+        for deployment_id, filenames in deployments.items()
+        if filenames
+    ]
+    assert files == expected_files, (
+        f"Expected one export file per deployment with reviews, got {files}"
     )
 
     table = pq.read_table(folder)
