@@ -1,5 +1,5 @@
 # Copyright (c) 2026 SAFEHR Data
-"""Discover DICOM series, validate their source layout, and render endpoints."""
+"""Discover DICOM series and validate their source layout."""
 
 import hashlib
 import json
@@ -7,23 +7,13 @@ import re
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
-from io import BytesIO
 from pathlib import Path, PurePosixPath
 
 import numpy as np
-from pydicom import Dataset, dcmread
+from pydicom import Dataset
 
-from dicom.extract_data import (
-    PIXEL_DATA_TAGS,
-    DicomImage,
-    DicomSeriesDisplay,
-    DicomSeriesPreview,
-    build_series_preview,
-    render_series_preview,
-)
 from pixl_validate.sources import (
     list_dicoms,
-    read_dicom,
     read_dicom_headers,
     source_path,
 )
@@ -58,20 +48,6 @@ class DicomSeriesRecord:
     series_path: str
     instances: tuple[DicomInstanceRecord, ...]
     ordering_error: str | None = None
-
-    @property
-    def label(self) -> str:
-        """Return a human-readable selection label."""
-        first = self.instances[0].dataset
-        study = _display_value(first, "StudyDescription", self.study_uid)
-        series_number = _display_value(first, "SeriesNumber", "")
-        series_description = _display_value(
-            first, "SeriesDescription", Path(self.series_path).name
-        )
-        series = " ".join(
-            value for value in (series_number, series_description) if value
-        )
-        return f"{study} / {series} ({len(self.instances)} instances)"
 
 
 @dataclass(frozen=True)
@@ -283,46 +259,6 @@ def _group_instances(
     return result, warnings
 
 
-def render_dicom_series(source: Path, series: DicomSeriesRecord) -> DicomSeriesDisplay:
-    """Decode and render the first and last image instances in a series."""
-    metadata = series.instances[0].dataset
-    if series.ordering_error:
-        return render_series_preview(DicomSeriesPreview(datasets=(metadata,)))
-
-    if len(series.instances) == 1:
-        dataset = dcmread(BytesIO(read_dicom(source, series.instances[0].name)))
-        endpoint = build_series_preview([dataset], order_key=None)
-        first_image = endpoint.first_image
-        last_image = endpoint.last_image
-    else:
-        first_image = _load_endpoint(source, series.instances, reverse=False)
-        last_image = (
-            _load_endpoint(source, series.instances, reverse=True)
-            if first_image is not None
-            else None
-        )
-
-    preview = DicomSeriesPreview(
-        datasets=(metadata,),
-        first_image=first_image,
-        last_image=last_image,
-    )
-    return render_series_preview(preview)
-
-
-def _load_endpoint(
-    source: Path, instances: tuple[DicomInstanceRecord, ...], *, reverse: bool
-) -> DicomImage | None:
-    """Find and decode the first or last image-bearing instance."""
-    ordered = reversed(instances) if reverse else iter(instances)
-    for instance in ordered:
-        dataset = dcmread(BytesIO(read_dicom(source, instance.name)))
-        if any(tag in dataset for tag in PIXEL_DATA_TAGS):
-            preview = build_series_preview([dataset], order_key=None)
-            return preview.last_image if reverse else preview.first_image
-    return None
-
-
 def _order_instances(
     instances: list[DicomInstanceRecord],
 ) -> tuple[list[DicomInstanceRecord], str | None]:
@@ -433,9 +369,3 @@ def _uid(dataset: Dataset, keyword: str) -> str:
     """Return a normalized DICOM UID, or an empty string when absent."""
     value = dataset.get(keyword)
     return "" if value is None else str(value).strip()
-
-
-def _display_value(dataset: Dataset, keyword: str, fallback: str) -> str:
-    """Return non-empty display metadata or its fallback."""
-    value = dataset.get(keyword)
-    return str(value).strip() if value is not None and str(value).strip() else fallback
