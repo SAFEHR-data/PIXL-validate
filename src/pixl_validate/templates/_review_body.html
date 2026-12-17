@@ -1,0 +1,107 @@
+{% with use_case=state.use_case series=state.next_series %}
+<p class="muted">
+  Source: {{ use_case.source.label }} · Use case: {{ use_case.name }} ·
+  {{ state.decided }} of {{ state.total }} series decided
+</p>
+
+{% if notice %}<p class="notice {{ notice.0 }}" role="status">{{ notice.1 }}</p>{% endif %}
+
+{% if state.errors %}
+  <div class="notice error">
+    <strong>Scan errors block review of this source.</strong> Fix these files, then rescan it from
+    <a href="{% url 'home' %}">Sources</a>.
+    <ul>{% for issue in state.errors %}<li>{{ issue.path }}{% if issue.path %}: {% endif %}{{ issue.message }}</li>{% endfor %}</ul>
+  </div>
+{% endif %}
+
+{% for study, rejected in state.rejected.items %}
+  <p class="notice error">
+    Study {{ study }} rejected because of series:
+    {% for item in rejected %}{{ item }}{% if not forloop.last %}, {% endif %}{% endfor %}.
+  </p>
+{% endfor %}
+
+{% if state.blocked %}
+  <details class="notice warning">
+    <summary>{{ state.blocked|length }} series need fixing before review</summary>
+    <ul>{% for item in state.blocked %}<li>{{ item.study.path }} / {{ item }}: {{ item.ordering_error }}</li>{% endfor %}</ul>
+  </details>
+{% endif %}
+
+{% if series %}
+  <h2>{{ series }}</h2>
+  <p class="muted">
+    Study {{ series.study.path }} · {{ series.modality|default:"Unknown modality" }} ·
+    {{ series.instance_count }} instance{{ series.instance_count|pluralize }}
+  </p>
+  {% for issue in series_warnings %}<p class="notice warning">{{ issue.path }}: {{ issue.message }}</p>{% endfor %}
+
+  {% if read_error %}
+    <p class="notice error">
+      Could not read this series' files: {{ read_error }}. Rescan the source from
+      <a href="{% url 'home' %}">Sources</a>.
+    </p>
+  {% else %}
+    <div class="panels">
+      <div class="image-panel">
+        <h3>First image</h3>
+        {% if has_first %}
+          <a href="{% url 'frame' series.pk 'first' %}" target="_blank" rel="noopener">
+            <img src="{% url 'frame' series.pk 'first' %}" alt="First image of {{ series }}" />
+          </a>
+          <p class="muted">Click to open full size in a new tab.</p>
+        {% else %}
+          <p>Image not found</p>
+        {% endif %}
+      </div>
+      <div class="image-panel">
+        <h3>Last image</h3>
+        {% if has_last %}
+          <a href="{% url 'frame' series.pk 'last' %}" target="_blank" rel="noopener">
+            <img src="{% url 'frame' series.pk 'last' %}" alt="Last image of {{ series }}" />
+          </a>
+          <p class="muted">Click to open full size in a new tab.</p>
+        {% else %}
+          <p>Image not found</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <form class="decision" method="post" action="{% url 'decide' use_case.source.pk series.pk %}"
+          hx-post="{% url 'decide' use_case.source.pk series.pk %}" hx-target="#review"
+          hx-disabled-elt="find button">
+      {% csrf_token %}
+      <input type="hidden" name="content_hash" value="{{ series.content_hash }}" />
+      <input type="hidden" name="seen_review_id" value="{{ state.latest_review.pk|default:'' }}" />
+      <h3>Decision</h3>
+      {% if state.latest_review %}
+        <p class="muted">
+          The series changed since {{ state.latest_review.reviewer }} last reviewed it, so it needs a fresh decision.
+        </p>
+      {% endif %}
+      <label for="notes">Notes (optional)</label>
+      <textarea id="notes" name="notes"></textarea>
+      <div class="buttons">
+        <button type="submit" name="decision" value="valid">Valid: no PID found</button>
+        <button type="submit" name="decision" value="invalid">Invalid: PID found</button>
+      </div>
+    </form>
+
+    <h3>DICOM metadata</h3>
+    <div class="metadata">
+      <table>
+        <thead><tr><th>Tag</th><th>Name</th><th>VR</th><th>Value</th></tr></thead>
+        <tbody>
+          {% for row in metadata %}
+            <tr><td>{{ row.Tag }}</td><td>{{ row.Name }}</td><td>{{ row.VR }}</td><td>{{ row.Value }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+{% elif not state.errors %}
+  <p class="notice success">
+    No series left to review for this use case{% if state.blocked %}, apart from those that need fixing{% endif %}.
+  </p>
+{% endif %}
+{% endwith %}

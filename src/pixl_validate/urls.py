@@ -6,11 +6,21 @@ from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 from django.views.generic import RedirectView
 
+from pixl_validate import views
 from pixl_validate.forms import LoginForm
-from pixl_validate.views import home
 
 urlpatterns = [
-    path("", home, name="home"),
+    path("", views.setup, name="home"),
+    path("sources/<int:source_id>/scan/", views.scan, name="scan"),
+    path("sources/<int:source_id>/status/", views.source_status, name="source_status"),
+    path("sources/<int:source_id>/use-case/", views.save_use_case, name="use_case"),
+    path("review/<int:source_id>/", views.review, name="review"),
+    path(
+        "review/<int:source_id>/series/<int:series_id>/",
+        views.decide,
+        name="decide",
+    ),
+    path("series/<int:series_id>/<str:position>.png", views.frame, name="frame"),
     path(
         "accounts/login/",
         auth_views.LoginView.as_view(
