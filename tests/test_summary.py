@@ -10,7 +10,7 @@ import pyarrow.parquet as pq
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from pixl_validate.export import reviews_parquet
+from pixl_validate.export import export_if_configured, reviews_parquet
 from pixl_validate.reviews import rejected_studies, review_history, save_review
 from tests.test_support import authenticated_app
 
@@ -184,3 +184,80 @@ def test_rejected_studies_require_complete_latest_decisions(tmp_path: Path) -> N
         str(Path("/dicoms/study1")): ["c.dcm"],
     }
     assert rejected_studies(database, "Research", []) == {}
+
+
+@pytest.mark.parametrize(
+    ("export_dir", "new_reviews", "expected"),
+    [
+        pytest.param("export", ["b.dcm"], ["Export now"], id="1 exported, 1 not"),
+        pytest.param("export", [], [], id="all exported"),
+        pytest.param("", ["b.dcm"], [], id="export not set up"),
+    ],
+)
+def test_export_button_only_when_needed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    export_dir: str,
+    new_reviews: list[str],
+    expected: list[str],
+) -> None:
+    """
+    Check the export button only shows when there is something to export.
+
+    It should be hidden when every review is exported, and when no export
+    folder is set up, because clicking it would then do nothing.
+    """
+    database = tmp_path / "reviews.sqlite3"
+    monkeypatch.setenv("EXPORT_DIR", export_dir and str(tmp_path / export_dir))
+    monkeypatch.setenv("DEPLOYMENT_ID", "gae-1")
+    for filename in ["a.dcm", *new_reviews]:
+        save_review(
+            database,
+            filename=filename,
+            dicom_data=b"content of dummy DICOM file",
+            validator="Vali Dator",
+            accepted=True,
+        )
+        if filename == "a.dcm":
+            export_if_configured(database)  # Does nothing if not set up.
+
+    app = open_summary()
+    shown = [button.label for button in app.button if button.label == "Export now"]
+    assert shown == expected, f"Expected export buttons {expected}, got {shown}"
+    assert not app.exception, "The summary page should load without errors"
+
+
+def test_export_button_exports_reviews(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Check that clicking the export button exports the missing reviews.
+
+    The page should then say so and hide the button, so the user knows
+    there is nothing left to export.
+    """
+    database, folder = tmp_path / "reviews.sqlite3", tmp_path / "export"
+    monkeypatch.setenv("EXPORT_DIR", str(folder))
+    monkeypatch.setenv("DEPLOYMENT_ID", "gae-1")
+    for filename in ("a.dcm", "b.dcm"):
+        save_review(
+            database,
+            filename=filename,
+            dicom_data=b"content of dummy DICOM file",
+            validator="Vali Dator",
+            accepted=True,
+        )
+
+    app = open_summary()
+    next(button for button in app.button if button.label == "Export now").click().run()
+
+    files = sorted(pq.read_table(folder).column("File").to_pylist())
+    assert files == ["a.dcm", "b.dcm"], f"Expected both reviews exported, got {files}"
+    messages = [message.value for message in app.success]
+    assert messages == ["All 2 reviews have been exported."], (
+        f"The page should say all reviews are exported, got {messages}"
+    )
+    assert "Export now" not in [button.label for button in app.button], (
+        "The button should be hidden after exporting"
+    )
+    assert not app.exception, "The summary page should load without errors"
