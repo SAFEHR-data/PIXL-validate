@@ -1,7 +1,6 @@
 # Copyright (c) 2026 SAFEHR Data
 """The Setup and Review pages: scanning, use cases, the queue and decisions."""
 
-import html
 import os
 from io import BytesIO
 from pathlib import Path
@@ -18,70 +17,9 @@ from pytest_django.fixtures import Settings
 from dicom.extract_data import DicomImage, image_to_pillow_png
 from pixl_validate.models import Review, Series, Source, UseCase, User
 from tests.test_dicom_series import make_dataset, write_dataset
-from tests.web.test_scanning import scan, write_series
+from tests.web.helpers import HTMX, decide, review_url, scan, series, write_series
 
 pytestmark = pytest.mark.django_db
-HTMX = {"HX-Request": "true"}
-
-
-@pytest.fixture
-def folder(tmp_path: Path) -> Path:
-    """Two studies: study-a has two series, study-b has one."""
-    root = tmp_path / "extract"
-    write_series(root / "study-a" / "series-1", 3, series_uid="1.2.3.1")
-    write_series(root / "study-a" / "series-2", 1, series_uid="1.2.3.2")
-    write_series(root / "study-b" / "series-1", 2, study_uid="1.2.9", series_uid="9.1")
-    return root
-
-
-@pytest.fixture
-def use_case(folder: Path) -> UseCase:
-    """Create a scanned source with a use case."""
-    return UseCase.objects.create(source=scan(folder), name="Audit")
-
-
-@pytest.fixture
-def signed_in(client: Client, reviewer: User) -> Client:
-    """Sign the client in as the reviewer."""
-    client.force_login(reviewer)
-    return client
-
-
-def review_url(use_case: UseCase) -> str:
-    """Return the review page URL for a use case's source."""
-    return reverse("review", args=[use_case.source_id])
-
-
-def decide(  # noqa: PLR0913 - mirrors the form's fields.
-    client: Client,
-    use_case: UseCase,
-    series: Series,
-    decision: str = "valid",
-    *,
-    seen_review_id: int | None = None,
-    content_hash: str | None = None,
-    htmx: bool = True,
-) -> str:
-    """Post a decision as the review form does and return the response body."""
-    response = client.post(
-        reverse("decide", args=[use_case.source_id, series.pk]),
-        {
-            "decision": decision,
-            "notes": " looked fine ",
-            "content_hash": series.content_hash
-            if content_hash is None
-            else content_hash,
-            "seen_review_id": "" if seen_review_id is None else seen_review_id,
-        },
-        follow=not htmx,
-        headers=HTMX if htmx else None,
-    )
-    return html.unescape(response.content.decode())
-
-
-def series(uid: str) -> Series:
-    """Look a series up by its SeriesInstanceUID."""
-    return Series.objects.get(series_uid=uid)
 
 
 class TestSetup:

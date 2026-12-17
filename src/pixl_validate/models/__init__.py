@@ -9,11 +9,12 @@ Database models, one module per area.
 
 from pixl_validate.models.accounts import User
 from pixl_validate.models.ingest import Instance, ScanIssue, Series, Source, Study
-from pixl_validate.models.review import AppendOnlyError, Review, UseCase
+from pixl_validate.models.review import AppendOnlyError, Purge, Review, UseCase
 
 __all__ = [
     "AppendOnlyError",
     "Instance",
+    "Purge",
     "Review",
     "ScanIssue",
     "Series",
