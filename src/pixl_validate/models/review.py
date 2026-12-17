@@ -121,3 +121,33 @@ class Review(models.Model):
         """Refuse to delete a review."""
         msg = "Reviews are append-only."
         raise AppendOnlyError(msg)
+
+
+class Purge(models.Model):
+    """
+    A record that staff deleted one use case's reviews.
+
+    Purging is the only path that deletes reviews (it uses a plain ``QuerySet``
+    to bypass the append-only guards), so every purge leaves one of these behind.
+    """
+
+    purged_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    purged_at = models.DateTimeField(default=timezone.now)
+    use_case_name = models.CharField(max_length=200)
+    source_label = models.CharField(max_length=200)
+    source_path = models.TextField()
+    review_count = models.PositiveIntegerField()
+
+    class Meta:
+        """Newest first."""
+
+        ordering = ("-purged_at",)
+
+    def __str__(self) -> str:
+        """Summarise what was purged."""
+        return (
+            f"{self.review_count} reviews of {self.use_case_name} "
+            f"({self.source_label}) purged by {self.purged_by}"
+        )

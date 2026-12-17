@@ -116,6 +116,7 @@
         {% if user.is_authenticated %}
           <ul>
             <li><a href="{% url 'home' %}">Sources</a></li>
+            <li><a href="{% url 'summary' %}">Summary</a></li>
             <li><span class="muted">Signed in as {{ user.username }}</span></li>
             <li><a href="{% url 'password_change' %}">Change password</a></li>
             {% if user.is_staff %}<li><a href="{% url 'admin:index' %}">Manage users</a></li>{% endif %}

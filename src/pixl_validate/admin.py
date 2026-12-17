@@ -14,6 +14,7 @@ from django.http import HttpRequest
 
 from pixl_validate.models import (
     Instance,
+    Purge,
     Review,
     ScanIssue,
     Series,
@@ -160,3 +161,10 @@ class ReviewAdmin(ReadOnlyAdmin):
     list_display = ("created_at", "reviewer", "use_case", "series", "accepted")
     list_filter = ("accepted", "use_case")
     search_fields = ("series__path", "reviewer__username", "notes")
+
+
+@admin.register(Purge)
+class PurgeAdmin(ReadOnlyAdmin):
+    """Records of use cases whose reviews staff deleted."""
+
+    list_display = ("purged_at", "purged_by", "use_case_name", "source_label")

@@ -70,12 +70,12 @@ def test_new_source_is_not_scanned(db: None) -> None:  # noqa: ARG001
     assert source.scan_status == Source.ScanStatus.NEW
 
 
-def test_review_label_and_copy(make_review: Callable, use_case: UseCase) -> None:
+def test_review_label_and_copy(make_review: Callable, stroke_use_case: UseCase) -> None:
     """A review stores its file copy and summarises its decision."""
     review = make_review(accepted=False)
     assert str(review) == "Invalid: 2 AX T1 (Stroke audit)"
     assert review.reviewed_copy.read() == b"DICM"
-    assert str(use_case) == "Stroke audit"
+    assert str(stroke_use_case) == "Stroke audit"
 
 
 def test_reviews_are_append_only(make_review: Callable) -> None:
@@ -149,6 +149,7 @@ def test_admin_records_use_case_creator(
         "pixl_validate_usecase",
         "pixl_validate_review",
         "pixl_validate_user",
+        "pixl_validate_purge",
     ],
 )
 def test_admin_changelists_load(

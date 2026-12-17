@@ -1,24 +1,54 @@
 # Copyright (c) 2026 SAFEHR Data
-"""Setup and review pages."""
+"""Setup, review and summary pages."""
 
+import csv
+import tempfile
+from collections.abc import Iterator
+
+import pyarrow as pa
+import pyarrow.parquet as pq
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import Http404, HttpRequest, HttpResponse
+from django.http import (
+    FileResponse,
+    Http404,
+    HttpRequest,
+    HttpResponse,
+    StreamingHttpResponse,
+)
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 from pydicom.errors import InvalidDicomError
 
 from dicom.extract_data import DicomPreviewError, metadata_rows
-from pixl_validate.models import Instance, ScanIssue, Series, Source, UseCase, User
+from pixl_validate.models import (
+    Instance,
+    Purge,
+    ScanIssue,
+    Series,
+    Source,
+    UseCase,
+    User,
+)
 from pixl_validate.previews import frame_png, read_instance
 from pixl_validate.review_queue import (
     DecisionRefusedError,
     QueueState,
+    latest_reviews_for,
     queue_state,
     record_decision,
 )
 from pixl_validate.scanning import ScanInProgressError, discover_sources
+from pixl_validate.summary import (
+    EXPORT_COLUMNS,
+    PurgeRefusedError,
+    Status,
+    export_rows,
+    purge_use_case,
+    series_status,
+    summarise,
+)
 from pixl_validate.tasks import enqueue_scan
 
 READ_ERRORS = (OSError, ValueError, InvalidDicomError, DicomPreviewError)
@@ -124,6 +154,29 @@ def review(request: HttpRequest, source_id: int) -> HttpResponse:
     return render(request, "review.html", _review_context(queue_state(use_case)))
 
 
+@login_required
+def review_series(request: HttpRequest, source_id: int, series_id: int) -> HttpResponse:
+    """Open one series out of order, to review it again from Summary."""
+    use_case = get_object_or_404(UseCase, source_id=source_id)
+    series = get_object_or_404(
+        Series.objects.select_related("study"),
+        pk=series_id,
+        study__source_id=source_id,
+        missing_since__isnull=True,
+        study__missing_since__isnull=True,
+    )
+    state = queue_state(use_case)
+    if series.ordering_error or state.errors:
+        messages.error(request, f"{series} cannot be reviewed until it is fixed.")
+        return redirect("summary")
+    state.next_series = series
+    state.latest_review = latest_reviews_for(series, use_case)
+    status = series_status(series, state.latest_review)
+    context = _review_context(state)
+    context["again"] = status in {Status.VALID, Status.INVALID}
+    return render(request, "review.html", context)
+
+
 def _review_context(state: QueueState, notice: tuple[str, str] | None = None) -> dict:
     """Context for the review page body: progress, banners and the panel."""
     context: dict = {"state": state, "notice": notice}
@@ -207,3 +260,105 @@ def frame(request: HttpRequest, series_id: int, position: str) -> HttpResponse: 
     response = HttpResponse(png, content_type="image/png")
     response["Cache-Control"] = "private, max-age=300"
     return response
+
+
+@login_required
+def summary(request: HttpRequest) -> HttpResponse:
+    """Show every present series' current status per use case, for audit."""
+    selected = request.GET.get("use_case", "")
+    status = request.GET.get("status", "")
+    reviewer = request.GET.get("reviewer", "")
+    use_cases = UseCase.objects.select_related("source").order_by("name")
+    if selected.isdigit():
+        use_cases = use_cases.filter(pk=int(selected))
+    status = status if status in Status._value2member_map_ else ""
+    context = {
+        "summaries": [
+            summarise(use_case, status=status, reviewer=reviewer)
+            for use_case in use_cases
+        ],
+        "all_use_cases": UseCase.objects.order_by("name"),
+        "statuses": list(Status),
+        "reviewers": User.objects.filter(reviews__isnull=False)
+        .distinct()
+        .order_by("username"),
+        "selected": {"use_case": selected, "status": status, "reviewer": reviewer},
+        "purges": Purge.objects.select_related("purged_by")[:50],
+    }
+    return render(request, "summary.html", context)
+
+
+def _export_use_case(request: HttpRequest) -> UseCase | None:
+    """Return the use case an export is narrowed to, if any."""
+    selected = request.GET.get("use_case", "")
+    return get_object_or_404(UseCase, pk=int(selected)) if selected.isdigit() else None
+
+
+class _Echo:
+    """A file-like object whose write returns the line, for streaming CSV."""
+
+    def write(self, value: str) -> str:
+        return value
+
+
+@login_required
+def export_csv(request: HttpRequest) -> StreamingHttpResponse:
+    """Stream the decision log as CSV."""
+    use_case = _export_use_case(request)
+    writer = csv.DictWriter(_Echo(), fieldnames=EXPORT_COLUMNS)
+
+    def lines() -> Iterator[bytes]:
+        yield writer.writeheader().encode()
+        for row in export_rows(use_case):
+            yield writer.writerow(row).encode()
+
+    response = StreamingHttpResponse(lines(), content_type="text/csv")
+    response["Content-Disposition"] = 'attachment; filename="pixl-reviews.csv"'
+    return response
+
+
+PARQUET_BATCH = 5000
+
+
+@login_required
+def export_parquet(request: HttpRequest) -> FileResponse:
+    """Write the decision log as Parquet in row groups, spooling to disk."""
+    use_case = _export_use_case(request)
+    types = {"review_id": pa.int64(), "current": pa.bool_()}
+    schema = pa.schema(
+        [(name, types.get(name, pa.string())) for name in EXPORT_COLUMNS]
+    )
+    spool = tempfile.SpooledTemporaryFile(max_size=32 * 1024**2)  # noqa: SIM115
+    with pq.ParquetWriter(spool, schema) as writer:
+        batch: list[dict[str, object]] = []
+        for row in export_rows(use_case):
+            batch.append(row)
+            if len(batch) == PARQUET_BATCH:
+                writer.write_table(pa.Table.from_pylist(batch, schema=schema))
+                batch = []
+        writer.write_table(pa.Table.from_pylist(batch, schema=schema))
+    spool.seek(0)
+    return FileResponse(
+        spool,
+        as_attachment=True,
+        filename="pixl-reviews.parquet",
+        content_type="application/vnd.apache.parquet",
+    )
+
+
+@login_required
+@require_POST
+def purge(request: HttpRequest, use_case_id: int) -> HttpResponse:
+    """Delete one use case's reviews after a typed confirmation (staff only)."""
+    use_case = get_object_or_404(
+        UseCase.objects.select_related("source"), pk=use_case_id
+    )
+    try:
+        record = purge_use_case(
+            use_case, _current_user(request), request.POST.get("confirm", "")
+        )
+    except PurgeRefusedError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, f"Deleted {record}.")
+    return redirect("summary")
