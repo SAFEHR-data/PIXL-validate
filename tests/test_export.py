@@ -41,7 +41,7 @@ def test_second_export_adds_only_new_reviews(
             validator="Vali Dator",
             accepted=True,
         )
-    export_reviews(database, folder, "gae-1")
+    export_reviews(database, folder)
 
     # ADDED: new reviews added.
     for filename in second:
@@ -52,15 +52,15 @@ def test_second_export_adds_only_new_reviews(
             validator="Vali Dator",
             accepted=True,
         )
-    assert export_reviews(database, folder, "gae-1") == expected, (
+    assert export_reviews(database, folder) == expected, (
         "Wrong number of total or added reviews"
     )
-    if export_reviews(database, folder, "gae-1") == (0, 0):
+    if export_reviews(database, folder) == (0, 0):
         assert not folder.exists(), "No export file should be written without reviews"
     else:
-        assert (
-            pq.read_table(folder / "reviews-gae-1.parquet").num_rows == expected[1]
-        ), "Total number of reviews in the file does not match the reported number"
+        assert pq.read_table(folder).num_rows == expected[1], (
+            "Total number of reviews in the file does not match the reported number"
+        )
 
 
 def test_unique_uuids(tmp_path: Path) -> None:
@@ -80,13 +80,9 @@ def test_unique_uuids(tmp_path: Path) -> None:
             validator="Vali Dator",
             accepted=True,
         )
-    export_reviews(database, folder, "gae-1")
+    export_reviews(database, folder)
 
-    uuids = (
-        pq.read_table(folder / "reviews-gae-1.parquet")
-        .column("Review UUID")
-        .to_pylist()
-    )
+    uuids = pq.read_table(folder).column("Review UUID").to_pylist()
     assert len(set(uuids)) == len(filenames), (
         f"Expected {len(filenames)} different review UUIDs, got {uuids}"
     )
@@ -115,8 +111,8 @@ def test_two_deployments_export_to_one_folder(
     deployment it came from.
     """
     folder = tmp_path / "export"
-    for deployment_id, filenames in deployments.items():
-        database = tmp_path / f"{deployment_id}.sqlite3"
+    for deployment, filenames in deployments.items():
+        database = tmp_path / f"{deployment}.sqlite3"
         for filename in filenames:
             save_review(
                 database,
@@ -125,27 +121,21 @@ def test_two_deployments_export_to_one_folder(
                 validator="Vali Dator",
                 accepted=True,
             )
-        export_reviews(database, folder, deployment_id)
+        export_reviews(database, folder)
 
-    files = sorted(path.name for path in folder.glob("*"))
-    expected_files = [
-        f"reviews-{deployment_id}.parquet"
-        for deployment_id, filenames in deployments.items()
-        if filenames
-    ]
-    assert files == expected_files, (
-        f"Expected one export file per deployment with reviews, got {files}"
+    files = sorted(folder.glob("*"))
+    saved = sorted(
+        sorted(pq.read_table(file).column("File").to_pylist()) for file in files
+    )
+    expected = sorted(filenames for filenames in deployments.values() if filenames)
+    assert saved == expected, (
+        f"Expected one export file per deployment with reviews {expected}, got {saved}"
     )
 
     records = pq.read_table(folder).to_pylist() if files else []
-    saved = sorted((record["File"], record["Deployment"]) for record in records)
-    expected = sorted(
-        (filename, deployment_id)
-        for deployment_id, filenames in deployments.items()
-        for filename in filenames
-    )
-    assert saved == expected, (
-        f"Expected reviews with their deployments {expected}, got {saved}"
+    named = sorted({f"reviews-{record['Deployment']}.parquet" for record in records})
+    assert named == [file.name for file in files], (
+        f"Expected each review to name the deployment in its file name, got {named}"
     )
 
 
@@ -190,7 +180,7 @@ def test_failed_export_keeps_folder_readable(
         validator="Vali Dator",
         accepted=True,
     )
-    export_a = export_reviews(database, folder, "gae-1")
+    export_a = export_reviews(database, folder)
     assert export_a == (1, 1), "Review a should be exported before the failure"
 
     # Review b (export fails)
@@ -206,19 +196,6 @@ def test_failed_export_keeps_folder_readable(
         patch.object(Path, method, stop),
         pytest.raises(OSError, match="server stopped"),
     ):
-        export_reviews(database, folder, "gae-1")
+        export_reviews(database, folder)
 
     assert pq.read_table(folder).num_rows == 1, "Only 1 review (a) is expected"
-
-
-def test_export_needs_deployment_id(tmp_path: Path) -> None:
-    """
-    Check that exporting without a deployment ID stops with an error.
-
-    Without an ID, every deployment would write to the same file and could
-    overwrite the others' reviews.
-    """
-    folder = tmp_path / "export"
-    with pytest.raises(ValueError, match="deployment ID"):
-        export_reviews(tmp_path / "reviews.sqlite3", folder, "")
-    assert not folder.exists(), "No export file should be written without an ID"

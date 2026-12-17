@@ -209,7 +209,6 @@ def test_export_button_only_when_needed(
     """
     database = tmp_path / "reviews.sqlite3"
     monkeypatch.setenv("EXPORT_DIR", export_dir and str(tmp_path / export_dir))
-    monkeypatch.setenv("DEPLOYMENT_ID", "gae-1")
     for filename in ["a.dcm", *new_reviews]:
         save_review(
             database,
@@ -238,7 +237,6 @@ def test_export_button_exports_reviews(
     """
     database, folder = tmp_path / "reviews.sqlite3", tmp_path / "export"
     monkeypatch.setenv("EXPORT_DIR", str(folder))
-    monkeypatch.setenv("DEPLOYMENT_ID", "gae-1")
     for filename in ("a.dcm", "b.dcm"):
         save_review(
             database,

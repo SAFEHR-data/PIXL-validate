@@ -108,9 +108,7 @@ def show_export_status(database: Path, records: list[dict[str, str]]) -> None:
         return
     total = len(records)
     try:
-        missing = count_unexported(
-            records, Path(folder), os.environ.get("DEPLOYMENT_ID", "")
-        )
+        missing = count_unexported(database, records, Path(folder))
         if not missing:
             st.success(f"All {total} reviews have been exported.")
             return

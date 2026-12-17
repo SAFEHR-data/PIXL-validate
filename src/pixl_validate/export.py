@@ -9,6 +9,7 @@ from contextlib import closing
 from io import BytesIO, StringIO
 from pathlib import Path
 from threading import Lock
+from uuid import uuid4
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -49,11 +50,26 @@ def database_snapshot(database: Path) -> bytes:
         return snapshot.serialize()
 
 
+def get_deployment_id(database: Path) -> str:
+    """
+    Return this deployment's ID, and create it the first time.
+
+    The ID is saved in the database, so later exports add to the same file.
+    """
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS deployment "
+            "(id INTEGER PRIMARY KEY CHECK (id = 1), deployment_id TEXT NOT NULL)"
+        )
+        # Does nothing if an ID is already saved.
+        connection.execute(
+            "INSERT OR IGNORE INTO deployment VALUES (1, ?)", (uuid4().hex,)
+        )
+        return connection.execute("SELECT deployment_id FROM deployment").fetchone()[0]
+
+
 def export_file(folder: Path, deployment_id: str) -> Path:
     """Return the path of this deployment's own export file."""
-    if not deployment_id:
-        msg = "Set a deployment ID, so each deployment has its own export file."
-        raise ValueError(msg)
     return folder / f"reviews-{deployment_id}.parquet"
 
 
@@ -63,15 +79,15 @@ def exported_reviews(output: Path) -> list[dict[str, str]]:
 
 
 def count_unexported(
-    records: list[dict[str, str]], folder: Path, deployment_id: str
+    database: Path, records: list[dict[str, str]], folder: Path
 ) -> int:
     """Count the reviews that are not in this deployment's export file."""
-    exported = exported_reviews(export_file(folder, deployment_id))
+    exported = exported_reviews(export_file(folder, get_deployment_id(database)))
     seen = {record["Review UUID"] for record in exported}
     return sum(record["Review UUID"] not in seen for record in records)
 
 
-def export_reviews(database: Path, folder: Path, deployment_id: str) -> tuple[int, int]:
+def export_reviews(database: Path, folder: Path) -> tuple[int, int]:
     """
     Add new reviews to this deployment's file in the export folder.
 
@@ -83,25 +99,23 @@ def export_reviews(database: Path, folder: Path, deployment_id: str) -> tuple[in
     Returns:
         The number of reviews added and the total in the file.
 
-    Raises:
-        ValueError: If deployment_id is empty, as deployments would then
-            share one file.
-
     """
-    output = export_file(folder, deployment_id)
     if database.exists():
         with closing(sqlite3.connect(database)) as connection, connection:
             create_reviews_table(connection)
+    history = review_history(database)
+    if not history:  # An empty file would break reading the folder.
+        return 0, 0
+    deployment_id = get_deployment_id(database)
+    output = export_file(folder, deployment_id)
     exported = exported_reviews(output)
     seen = {record["Review UUID"] for record in exported}
     added = [
         {**record, "Deployment": deployment_id}
-        for record in review_history(database)
+        for record in history
         if record["Review UUID"] not in seen
     ]
     records = added + exported
-    if not records:  # An empty file would break reading the folder.
-        return 0, 0
     folder.mkdir(parents=True, exist_ok=True)
     temporary = folder / f".{output.stem}.tmp"  # Pyarrow skips dot files.
     temporary.write_bytes(reviews_parquet(records))
@@ -118,14 +132,13 @@ def export_if_configured(database: Path) -> None:
     """
     if folder := os.environ.get("EXPORT_DIR"):
         with EXPORT_LOCK:
-            export_reviews(database, Path(folder), os.environ.get("DEPLOYMENT_ID", ""))
+            export_reviews(database, Path(folder))
 
 
-# Run with `python -m pixl_validate.export`. Set EXPORT_DIR and DEPLOYMENT_ID.
+# Run with `python -m pixl_validate.export`. Set EXPORT_DIR.
 if __name__ == "__main__":
     added, total = export_reviews(
         Path(os.environ.get("REVIEW_DB", "outputs/reviews.sqlite3")),
         Path(os.environ.get("EXPORT_DIR", "outputs/export")),
-        os.environ.get("DEPLOYMENT_ID", ""),
     )
     sys.stdout.write(f"Reviews added: {added}. Total: {total}.\n")
