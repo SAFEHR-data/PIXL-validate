@@ -240,5 +240,7 @@ def image_to_png(image: DicomImage) -> bytes:
             scaled = 255 - scaled
         pixels = scaled.round().astype(np.uint8)
     output = BytesIO()
-    Image.fromarray(pixels).save(output, format="PNG")
+    # Level 1 encodes large frames several times faster than Pillow's default (6),
+    # for somewhat larger files; encoding dominated the time to show a series.
+    Image.fromarray(pixels).save(output, format="PNG", compress_level=1)
     return output.getvalue()
