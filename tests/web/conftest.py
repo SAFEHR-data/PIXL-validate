@@ -15,8 +15,10 @@ PASSWORD = "correct horse 42"  # noqa: S105
 
 @pytest.fixture(autouse=True)
 def media_root(settings: Settings, tmp_path: Path) -> Path:
-    """Write uploaded files to a temporary directory."""
+    """Write uploaded files to a temporary directory and mount no DICOM sources."""
     settings.MEDIA_ROOT = tmp_path / "media"
+    settings.DICOM_MOUNTS = []
+    settings.EXAMPLES_DIR = tmp_path / "no-examples"
     return settings.MEDIA_ROOT
 
 

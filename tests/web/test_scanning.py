@@ -78,7 +78,12 @@ def snapshot(source: Source) -> list[tuple]:
             "missing_since",
         ),
         *Instance.objects.filter(series__study__source=source).values_list(
-            "path", "sop_instance_uid", "instance_number", "is_first", "is_last"
+            "path",
+            "sop_instance_uid",
+            "instance_number",
+            "is_first",
+            "is_last",
+            "signature",
         ),
         *ScanIssue.objects.filter(source=source).values_list(
             "severity", "path", "message"

@@ -8,6 +8,7 @@ from io import BytesIO
 import numpy as np
 import numpy.typing as npt
 from matplotlib.figure import Figure
+from PIL import Image
 from pydicom import Dataset
 from pydicom.pixels.utils import pixel_array
 
@@ -269,6 +270,33 @@ def image_to_png(image: DicomImage) -> bytes:
     figure.axes[0].set_position((0, 0, 1, 1))
     output = BytesIO()
     figure.savefig(output, format="png", dpi=100, pad_inches=0)
+    return output.getvalue()
+
+
+def image_to_pillow_png(image: DicomImage) -> bytes:
+    """
+    Encode a full-resolution PNG without Matplotlib.
+
+    Matches ``image_to_figure``: grayscale frames are scaled from their own
+    minimum to maximum (reversed for MONOCHROME1) and RGB frames keep their
+    colours. No modality/VOI LUT or windowing is applied.
+    """
+    pixels = np.asarray(image.pixels)
+    if pixels.ndim == 2 or pixels.dtype != np.uint8:  # noqa: PLR2004
+        values = pixels.astype(np.float64)
+        low, high = float(values.min()), float(values.max())
+        scaled = (
+            np.zeros_like(values)
+            if high == low
+            else (values - low) / (high - low) * 255
+        )
+        if pixels.ndim == 2 and (  # noqa: PLR2004
+            image.dataset.get("PhotometricInterpretation") == "MONOCHROME1"
+        ):
+            scaled = 255 - scaled
+        pixels = scaled.round().astype(np.uint8)
+    output = BytesIO()
+    Image.fromarray(pixels).save(output, format="PNG")
     return output.getvalue()
 
 

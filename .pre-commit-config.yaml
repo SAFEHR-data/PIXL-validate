@@ -1,6 +1,8 @@
 default_language_version:
   python: python3.14
 
+# Vendored, minified third-party assets are kept byte-for-byte.
+exclude: ^src/pixl_validate/static/.*\.min\.(css|js)$
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.15.4
