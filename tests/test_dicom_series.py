@@ -60,7 +60,7 @@ def write_dataset(path: Path, dataset: Dataset) -> None:
 
 
 def test_scan_groups_multiple_studies_and_orders_series(tmp_path: Path) -> None:
-    """Group by UIDs, allow multiple studies, and order by spatial position."""
+    """Group by UIDs, allow multiple studies, and order by filename number."""
     write_dataset(
         tmp_path / "study-a" / "series-one" / "MR002.dcm",
         make_dataset(instance=2, pixel=22, position=2),
@@ -280,50 +280,50 @@ def test_excess_hierarchy_depth_is_reported(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "geometry",
-    ["missing", "shape", "orientation", "zero_normal", "duplicate_position"],
+    ("filenames", "expected"),
+    [
+        (("MR001.dcm", "MR002.dcm", "MR010.dcm"), [1, 2, 10]),
+        (("IM_9.dcm", "IM_10.dcm", "IM_100.dcm"), [9, 10, 100]),
+        (("slice-0003.DCM", "slice-0020.dcm", "slice-0001.dcm"), [1, 3, 20]),
+    ],
 )
-def test_invalid_geometry_falls_back_to_instance_numbers(
-    tmp_path: Path, geometry: str
+def test_series_is_ordered_by_filename_number_only(
+    tmp_path: Path, filenames: tuple[str, ...], expected: list[int]
 ) -> None:
-    """Avoid trusting unusable slice geometry when instance numbers are unique."""
-    for number in (1, 2):
-        dataset = make_dataset(instance=number)
-        if geometry == "missing":
-            del dataset.ImagePositionPatient
-        elif geometry == "shape":
-            dataset.ImagePositionPatient = [0, 0]
-        elif geometry == "orientation" and number != 1:
-            dataset.ImageOrientationPatient = [0, 1, 0, 1, 0, 0]
-        elif geometry == "zero_normal":
-            dataset.ImageOrientationPatient = [1, 0, 0, 1, 0, 0]
-        elif geometry == "duplicate_position":
-            dataset.ImagePositionPatient = [0, 0, 0]
-        write_dataset(tmp_path / "study" / "series" / f"image{number:03}.dcm", dataset)
+    """Order numerically by filename, ignoring geometry and InstanceNumber."""
+    for index, filename in enumerate(filenames):
+        # Geometry and InstanceNumber run opposite to the filename numbers.
+        dataset = make_dataset(
+            instance=len(filenames) - index, position=-float(index), pixel=index
+        )
+        write_dataset(tmp_path / "study" / "series" / filename, dataset)
 
     scan = scan_dicom_series(tmp_path)
-    assert [item.instance_number for item in scan.series[0].instances] == [1, 2]
-    assert scan.series[0].ordering_error is None
+
+    series = scan.series[0]
+    assert series.ordering_error is None
+    assert [item.file_number for item in series.instances] == expected
 
 
-def test_order_falls_back_to_filenames_or_refuses_ambiguous_series(
+def test_duplicate_or_missing_filename_numbers_refuse_ordering(
     tmp_path: Path,
 ) -> None:
-    """Use unique filenames as a fallback; do not preview ambiguous ordering."""
+    """Do not preview a series whose filenames cannot be ordered."""
     for number in (1, 2):
-        dataset = make_dataset(instance=number, position=0)
-        dataset.InstanceNumber = 1
-        write_dataset(tmp_path / "study" / "series" / f"image{number:03}.dcm", dataset)
+        write_dataset(
+            tmp_path / "study" / "series" / f"image{number:03}.dcm",
+            make_dataset(instance=number),
+        )
     scan = scan_dicom_series(tmp_path)
-    assert any("using unique filename numbers" in item for item in scan.warnings)
-    assert [item.file_number for item in scan.series[0].instances] == [1, 2]
+    assert scan.series[0].ordering_error is None
 
     records = list(scan.series[0].instances)
     records[1] = replace(records[1], file_number=1)
-    ordered, error, warning = _order_instances(records)
+    ordered, error = _order_instances(records)
     assert error is not None
     assert "Cannot determine slice order" in error
-    assert warning is None
+    records[1] = replace(records[1], file_number=None)
+    assert _order_instances(records)[1] is not None
     display = render_dicom_series(
         tmp_path,
         replace(scan.series[0], instances=tuple(ordered), ordering_error=error),

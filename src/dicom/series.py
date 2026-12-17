@@ -235,10 +235,8 @@ def _group_instances(
     result = []
     warnings = []
     for _, instances in sorted(groups.items()):
-        ordered, ordering_error, ordering_warning = _order_instances(instances)
+        ordered, ordering_error = _order_instances(instances)
         study_path, series_path = ordered[0].study_path, ordered[0].series_path
-        if ordering_warning:
-            warnings.append(f"{series_path}: {ordering_warning}")
         if ordering_error:
             warnings.append(f"{series_path}: {ordering_error}")
         study_uid = _uid(ordered[0].dataset, "StudyInstanceUID")
@@ -313,28 +311,16 @@ def _load_endpoint(
 
 def _order_instances(
     instances: list[DicomInstanceRecord],
-) -> tuple[list[DicomInstanceRecord], str | None, str | None]:
-    """Order slices by geometry, InstanceNumber, or validated filename numbers."""
+) -> tuple[list[DicomInstanceRecord], str | None]:
+    """
+    Order instances by the number in their filename.
+
+    The number is the filename without its extension and non-numeric prefix,
+    for example ``MR0012.dcm`` is 12. Image geometry and ``InstanceNumber`` are
+    not used, so the first and last instances follow the exported file names.
+    """
     if len(instances) == 1:
-        return instances, None, None
-
-    positions = _spatial_positions(instances)
-    if positions is not None:
-        return (
-            [item for _, item in sorted(zip(positions, instances, strict=True))],
-            None,
-            None,
-        )
-
-    instance_numbers = [item.instance_number for item in instances]
-    if all(value is not None for value in instance_numbers) and len(
-        set(instance_numbers)
-    ) == len(instance_numbers):
-        return (
-            [item for _, item in sorted(zip(instance_numbers, instances, strict=True))],
-            None,
-            None,
-        )
+        return instances, None
 
     file_numbers = [item.file_number for item in instances]
     if all(value is not None for value in file_numbers) and len(
@@ -343,52 +329,13 @@ def _order_instances(
         return (
             [item for _, item in sorted(zip(file_numbers, instances, strict=True))],
             None,
-            "InstanceNumber ordering unavailable; using unique filename numbers.",
         )
 
     message = (
-        "Cannot determine slice order: provide unique InstanceNumber values "
-        "or unique numeric filename parts."
+        "Cannot determine slice order: every filename in a series needs a "
+        "unique number, for example MR001.dcm, MR002.dcm."
     )
-    return sorted(instances, key=lambda item: item.name), message, None
-
-
-def _spatial_positions(
-    instances: list[DicomInstanceRecord],
-) -> list[float] | None:
-    """Project positions onto a consistent slice normal when geometry is valid."""
-    try:
-        orientations = [
-            np.asarray(item.dataset.ImageOrientationPatient, dtype=float)
-            for item in instances
-        ]
-        positions = [
-            np.asarray(item.dataset.ImagePositionPatient, dtype=float)
-            for item in instances
-        ]
-    except AttributeError, TypeError, ValueError:
-        return None
-
-    if any(item.shape != (6,) for item in orientations) or any(
-        item.shape != (3,) for item in positions
-    ):
-        return None
-    if not all(
-        np.allclose(orientation, orientations[0], rtol=0, atol=1e-5)
-        for orientation in orientations[1:]
-    ):
-        return None
-    normal = np.cross(orientations[0][:3], orientations[0][3:])
-    length = np.linalg.norm(normal)
-    if not np.isfinite(length) or length == 0:
-        return None
-    normal /= length
-    projected = [float(np.dot(position, normal)) for position in positions]
-    if not all(np.isfinite(value) for value in projected) or len(
-        {round(value, 6) for value in projected}
-    ) != len(projected):
-        return None
-    return projected
+    return sorted(instances, key=lambda item: item.name), message
 
 
 def _hierarchy_paths(source: Path, name: str) -> tuple[str, str, str | None]:

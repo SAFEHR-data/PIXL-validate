@@ -64,9 +64,14 @@ The review page reports deviations such as missing hierarchy levels, DICOMs
 outside a series folder, filename/`InstanceNumber` mismatches, multi-frame
 instances, or mixed UIDs. These are warnings and do not by themselves prevent
 review. Unreadable DICOM files are reported and block review of that source to
-avoid approving an incomplete series. If instance order cannot be determined
-from image geometry, `InstanceNumber`, or unique numeric filename parts, the
-series cannot be reviewed until it can be ordered.
+avoid approving an incomplete series.
+
+The first and last images of a series are chosen from the filenames alone: the
+extension and any non-numeric prefix are removed, and the remaining numbers are
+sorted numerically (so `MR2.dcm` comes before `MR10.dcm`). Image geometry and
+`InstanceNumber` do not affect the order. If any filename in a series has no
+trailing number, or two filenames share one, the series cannot be reviewed until
+the files are renamed.
 
 The app records the signed-in username, use case, study and series paths and
 UIDs, decision, notes, timestamp, and a copy of the first instance in SQLite.
