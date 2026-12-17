@@ -3,14 +3,17 @@
 
 import sys
 from collections import defaultdict
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
 import pytest
-from pydicom import data
+from pydicom import data, dcmread
 
-from dicom.series import render_dicom_series, scan_dicom_series
+from dicom.extract_data import build_series_preview
+from dicom.series import scan_dicom_series
 from examples import download_samples
+from pixl_validate.sources import read_dicom
 
 
 def test_download_samples_creates_multi_series_studies(
@@ -90,9 +93,15 @@ def test_download_samples_creates_multi_series_studies(
     assert len(sop_uids) == sum(len(series.instances) for series in scan.series)
     for modality in ("ultrasound", "nuclear_medicine"):
         series = next(item for item in scan.series if modality in item.series_path)
-        images = render_dicom_series(root, series).decoded_images
-        assert len(images) == 2  # noqa: PLR2004
-        assert not np.array_equal(images[0].pixels, images[1].pixels)
+        first, last = (
+            build_series_preview(
+                [dcmread(BytesIO(read_dicom(root, instance.name)))], order_key=None
+            ).first_image
+            for instance in (series.instances[0], series.instances[-1])
+        )
+        assert first is not None
+        assert last is not None
+        assert not np.array_equal(first.pixels, last.pixels)
 
 
 def test_download_samples_rejects_a_single_series(

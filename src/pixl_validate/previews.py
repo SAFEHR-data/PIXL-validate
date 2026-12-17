@@ -19,7 +19,7 @@ from pydicom import Dataset, dcmread
 from dicom.extract_data import (
     PIXEL_DATA_TAGS,
     build_series_preview,
-    image_to_pillow_png,
+    image_to_png,
 )
 from pixl_validate.sources import read_dicom
 
@@ -49,7 +49,7 @@ def frame_png(instance: Instance, *, last: bool) -> bytes | None:
         preview = build_series_preview([dataset], order_key=None)
         image = preview.last_image if last else preview.first_image
         if image is not None:
-            png = image_to_pillow_png(image)
+            png = image_to_png(image)
     _write_atomically(cache, png)
     return png or None
 

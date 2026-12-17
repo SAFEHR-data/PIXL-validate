@@ -5,16 +5,13 @@ import os
 from io import BytesIO
 from pathlib import Path
 
-import numpy as np
 import pytest
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
-from pydicom import Dataset
 from pytest_django.fixtures import Settings
 
-from dicom.extract_data import DicomImage, image_to_pillow_png
 from pixl_validate.models import Review, Series, Source, UseCase, User
 from tests.test_dicom_series import make_dataset, write_dataset
 from tests.web.helpers import HTMX, decide, review_url, scan, series, write_series
@@ -326,28 +323,33 @@ class TestDecisions:
         assert "<h1>DICOM PID review</h1>" in body
 
 
-def image(pixels: np.ndarray, photometric: str = "MONOCHROME2") -> DicomImage:
-    """Wrap pixels as a decoded frame."""
-    dataset = Dataset()
-    dataset.PhotometricInterpretation = photometric
-    return DicomImage(dataset=dataset, frame_index=0, pixels=pixels)
+class TestIncludeExamples:
+    """INCLUDE_EXAMPLES=false hides the included examples from the app."""
 
+    def test_disabled_examples_disappear_and_come_back(
+        self, signed_in: Client, settings: Settings, tmp_path: Path
+    ) -> None:
+        """An examples source goes missing, is hidden and its pages 404."""
+        examples = tmp_path / "examples" / "patient-studies"
+        write_series(examples / "study" / "series", 2)
+        settings.EXAMPLES_DIR = tmp_path / "examples"
+        assert "Included examples" in signed_in.get(reverse("home")).content.decode()
+        source = Source.objects.get(label="Included examples")
+        use_case = UseCase.objects.create(source=scan(examples), name="Demo")
+        assert signed_in.get(review_url(use_case)).status_code == 200  # noqa: PLR2004
 
-def decoded(png: bytes) -> np.ndarray:
-    """Decode a PNG back to its pixel array."""
-    return np.asarray(Image.open(BytesIO(png)))
+        settings.INCLUDE_EXAMPLES = False
+        assert (
+            "Included examples" not in signed_in.get(reverse("home")).content.decode()
+        )
+        source.refresh_from_db()
+        assert source.missing_since is not None
+        assert signed_in.get(review_url(use_case)).status_code == 404  # noqa: PLR2004
+        scan_url = reverse("scan", args=[source.pk])
+        assert signed_in.post(scan_url).status_code == 404  # noqa: PLR2004
+        again = reverse("review_series", args=[source.pk, series("1.2.3.4").pk])
+        assert signed_in.get(again).status_code == 404  # noqa: PLR2004
 
-
-def test_pillow_png_scales_like_the_matplotlib_view() -> None:
-    """Grayscale is scaled to its range, MONOCHROME1 inverted, RGB kept."""
-    grey = np.array([[0, 512], [1024, 2048]], dtype=np.uint16)
-    assert decoded(image_to_pillow_png(image(grey))).tolist() == [
-        [0, 64],
-        [128, 255],
-    ]
-    inverted = decoded(image_to_pillow_png(image(grey, "MONOCHROME1")))
-    assert inverted.tolist() == [[255, 191], [128, 0]]
-    flat = np.full((2, 2), 7, dtype=np.uint8)
-    assert decoded(image_to_pillow_png(image(flat))).tolist() == [[0, 0], [0, 0]]
-    rgb = np.array([[[10, 20, 30]]], dtype=np.uint8)
-    assert decoded(image_to_pillow_png(image(rgb, "RGB"))).tolist() == [[[10, 20, 30]]]
+        settings.INCLUDE_EXAMPLES = True
+        assert "Included examples" in signed_in.get(reverse("home")).content.decode()
+        assert signed_in.get(review_url(use_case)).status_code == 200  # noqa: PLR2004

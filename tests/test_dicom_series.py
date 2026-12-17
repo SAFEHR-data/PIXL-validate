@@ -5,12 +5,11 @@ import zipfile
 from dataclasses import replace
 from pathlib import Path
 
-import numpy as np
 import pytest
 from pydicom.dataset import Dataset, FileMetaDataset
 from pydicom.uid import UID, ExplicitVRLittleEndian, MRImageStorage
 
-from dicom.series import _order_instances, render_dicom_series, scan_dicom_series
+from dicom.series import _order_instances, scan_dicom_series
 
 
 def make_dataset(  # noqa: PLR0913
@@ -114,31 +113,6 @@ def test_review_key_is_stable_when_source_root_changes(tmp_path: Path) -> None:
     study_key = scan_dicom_series(tmp_path / "study").series[0].key
 
     assert study_key == root_key
-
-
-def test_preview_shows_first_and_last_series_instances(tmp_path: Path) -> None:
-    """Render endpoint pixels from the first and last ordered instances."""
-    write_dataset(
-        tmp_path / "study" / "series" / "MR002.dcm",
-        make_dataset(instance=2, pixel=22),
-    )
-    write_dataset(
-        tmp_path / "study" / "series" / "MR001.dcm",
-        make_dataset(instance=1, pixel=11),
-    )
-    series = scan_dicom_series(tmp_path).series[0]
-
-    display = render_dicom_series(tmp_path, series)
-
-    assert [image.dataset.InstanceNumber for image in display.decoded_images] == [1, 2]
-    np.testing.assert_array_equal(
-        display.images[0].axes[0].images[0].get_array(), [[11]]
-    )
-    np.testing.assert_array_equal(
-        display.images[1].axes[0].images[0].get_array(), [[22]]
-    )
-    assert len(display.metadata) == 1
-    assert display.metadata[0]["(0008,103E)"]["Value"] == "Series 1.2.3.4"
 
 
 def test_noncanonical_files_and_multiframe_are_reported(tmp_path: Path) -> None:
@@ -308,7 +282,7 @@ def test_series_is_ordered_by_filename_number_only(
 def test_duplicate_or_missing_filename_numbers_refuse_ordering(
     tmp_path: Path,
 ) -> None:
-    """Do not preview a series whose filenames cannot be ordered."""
+    """Report series whose filenames cannot be ordered."""
     for number in (1, 2):
         write_dataset(
             tmp_path / "study" / "series" / f"image{number:03}.dcm",
@@ -324,28 +298,4 @@ def test_duplicate_or_missing_filename_numbers_refuse_ordering(
     assert "Cannot determine slice order" in error
     records[1] = replace(records[1], file_number=None)
     assert _order_instances(records)[1] is not None
-    display = render_dicom_series(
-        tmp_path,
-        replace(scan.series[0], instances=tuple(ordered), ordering_error=error),
-    )
-    assert not display.images
-    assert display.metadata
-
-
-def test_preview_skips_instances_without_pixels(tmp_path: Path) -> None:
-    """Find image endpoints past metadata-only instances or return no images."""
-    for number in range(1, 5):
-        dataset = make_dataset(instance=number, pixel=number)
-        if number in (1, 4):
-            del dataset.PixelData
-        write_dataset(tmp_path / "study" / "series" / f"image{number:03}.dcm", dataset)
-    series = scan_dicom_series(tmp_path).series[0]
-    display = render_dicom_series(tmp_path, series)
-    assert [item.dataset.InstanceNumber for item in display.decoded_images] == [2, 3]
-
-    for number in (2, 3):
-        dataset = make_dataset(instance=number)
-        del dataset.PixelData
-        write_dataset(tmp_path / "study" / "series" / f"image{number:03}.dcm", dataset)
-    display = render_dicom_series(tmp_path, scan_dicom_series(tmp_path).series[0])
-    assert not display.images
+    assert [item.name for item in ordered] == sorted(item.name for item in records)

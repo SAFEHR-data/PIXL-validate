@@ -5,80 +5,91 @@
 - Python 3.14 or later
 - [uv](https://docs.astral.sh/uv/)
 - GNU Make
+- Docker, for the development Postgres database
 
-From the repository root, install the locked development and test dependencies,
-download the pydicom test samples, and start the app:
+## Start the app
+
+From the repository root, install the locked dependencies, generate the example
+studies, create an administrator and start the development server:
 
 ```sh
 make sync
 make download-samples
-make app
+make superuser
+make web
 ```
 
-The sample download may need internet access the first time. The downloader
-writes 10 studies for 3 patients beneath `outputs/examples/patient-studies-250/`.
-Each study has 6 series and 25 single-frame DICOM files, for 60 series and 250
-files in total. Filenames match `InstanceNumber`. These are synthetic composite
+`make db` (run automatically by the other targets) starts Postgres 18 in Docker
+on `localhost:5433`, using the `compose.dev.yaml` file. `make superuser` and
+`make web` apply database migrations first. Open <http://localhost:8000> and
+sign in with the administrator account.
+
+Scans run in a background worker. Start it in a second terminal:
+
+```sh
+make worker
+```
+
+The development targets set `DEBUG=true`, a development-only `SECRET_KEY` and
+the local `DATABASE_URL`. Never use these settings for real data.
+
+## Example studies
+
+`make download-samples` may need internet access the first time. It writes 10
+studies for 3 patients beneath `outputs/examples/patient-studies-250/`. Each
+study has 6 series and 25 single-frame DICOM files, for 60 series and 250 files
+in total. Filenames match `InstanceNumber`. These are synthetic composite
 studies: ultrasound and nuclear-medicine sample images are repeated within and
-across series, with demonstration identifiers. They are not real patient studies
-or 250 distinct slices. The generated directory is ignored by Git.
-Use these test samples for a demo; do not use patient, production, or otherwise
-identifiable DICOM files. The app saves a copy of each reviewed file.
+across series, with demonstration identifiers. They appear as **Included
+examples** on the **Sources** page. The generated directory is ignored by Git.
 
-On first launch, `make app` prompts in the terminal to create an administrator
-if none exists. Open <http://localhost:8501>, choose **Admin login**, and use
-**Manage users** to create a reviewer account. Sign in with that account through
-**Login**. Local username-and-password accounts are enabled by default; signup
-is disabled unless an administrator configures an invite code.
+## Mount other DICOM folders
 
-## Choose a DICOM source
+Set `DICOM_MOUNTS` to one or more server-side folders, separated by the
+platform path separator (`:` on Linux and macOS):
 
-On **Setup**, choose one of these sources:
+```sh
+DICOM_MOUNTS=/srv/test-dicoms make web
+```
 
-- **Included examples** offers the generated `outputs/examples/patient-studies-250/`
-  study root.
-- **Upload a folder** accepts `.dcm` files and subfolders from your computer.
-  Uploads are stored under `outputs/uploads/` by default; set `UPLOAD_DIR` to
-  change that location. Streamlit limits each file to 200 MB by default.
-- **Mounted folders** lists server-side folders configured with
-  `DICOM_MOUNTS`. Separate multiple paths with the platform path separator
-  (for example, `:` on Linux and macOS). For local development:
+Set the same value for `make worker`, which does the scanning. A mount that
+contains loose `.dcm` files becomes one source; each folder beneath it that
+contains `.zip` files (for example, one extract uploaded over FTPS) becomes a
+source of its own. DICOM files inside zips are read in place, so mounts can stay
+read-only. `MAX_DICOM_BYTES` (default 2 GiB) limits the uncompressed size of a
+single zipped DICOM file.
 
-  ```sh
-  DICOM_MOUNTS=/srv/test-dicoms make app
-  ```
+The app includes decoders for JPEG, JPEG-LS, JPEG 2000 and HTJ2K pixel data. RLE
+Lossless is decoded by pydicom. JPEG XL and video transfer syntaxes are not
+supported.
 
-  Each folder under a mount that contains `.zip` files with `.dcm` files (for
-  example, one extract uploaded over FTPS) is also listed. Its review queue
-  includes the zips in that folder and its subfolders, named by the zip path
-  and member (for example `site/study-1.zip/series/1.dcm`). Each zip is treated as one study, so a
-  rejected series rejects its whole zip. Files are read from the zip in memory
-  as you review them, so nothing is extracted and mounts can stay read-only. Zips that cannot be read
-  (for example, still uploading, encrypted, or using Deflate64 compression) are
-  reported in a warning. `MAX_DICOM_BYTES` (default 2 GiB) limits the
-  uncompressed size of a single zipped DICOM file.
+## Accounts
 
-Select a folder, then choose **Entire folder** or **One study** under
-**Review scope**. For one study, select its path and UID, including for studies
-inside ZIP archives. Enter a use case and choose **Start reviewing**. The saved
-use case is reused for that folder; choose **Edit use case** to change it.
-Use case names are case-sensitive.
+Reviewer accounts are created by an administrator in **Manage users** (the
+Django admin at `/admin/`). Usernames are 3 to 64 letters, digits, `.`, `_` or
+`-` and ignore case. Passwords need at least 12 characters, a letter and a digit
+or symbol, must not be a common password and must not contain the username.
+Five failed sign-ins lock an account for 15 minutes.
 
-The installed app includes decoders for JPEG, JPEG-LS, JPEG 2000, and HTJ2K
-pixel data. RLE Lossless is decoded by pydicom. JPEG XL and video transfer
-syntaxes are not currently supported; other transfer syntaxes may also require
-additional decoder support.
+## Configuration
 
-## Local data and accounts
+Settings come from environment variables:
 
-By default, review decisions and copies of reviewed DICOM files are stored in
-`outputs/reviews.sqlite3`. Local accounts are stored separately in
-`outputs/users.sqlite3`, and administrator accounts in
-`outputs/admins.sqlite3`. Set `REVIEW_DB` to move the review database; the
-account database defaults to the same directory and can be overridden with
-`AUTH_DB`. Set `ADMIN_DB` to move the administrator database, keeping it
-separate from `AUTH_DB`.
+| Variable               | Default               | Purpose                                                                |
+| ---------------------- | --------------------- | ---------------------------------------------------------------------- |
+| `SECRET_KEY`           | required              | Django secret key                                                      |
+| `DATABASE_URL`         | required              | Postgres connection, for example `postgres://user:pass@host:5432/name` |
+| `DEBUG`                | `false`               | Development mode; never enable with real data                          |
+| `ALLOWED_HOSTS`        | none                  | Comma-separated host names the app is served on                        |
+| `CSRF_TRUSTED_ORIGINS` | none                  | Extra origins for form posts, when a further proxy changes them        |
+| `SECURE_COOKIES`       | `true` unless `DEBUG` | Send session cookies over HTTPS only                                   |
+| `BEHIND_TLS_PROXY`     | `false`               | Trust `X-Forwarded-Proto` from a TLS-terminating proxy                 |
+| `DICOM_MOUNTS`         | none                  | Folders to discover DICOM sources in                                   |
+| `INCLUDE_EXAMPLES`     | `true`                | Offer the included examples as a source                                |
+| `EXAMPLES_DIR`         | `outputs/examples`    | Where the included examples are                                        |
+| `MEDIA_ROOT`           | `outputs/media`       | Stored review copies and the preview cache                             |
+| `STATIC_ROOT`          | `outputs/static`      | Collected static files                                                 |
+| `MAX_DICOM_BYTES`      | 2 GiB                 | Largest zipped DICOM file read                                         |
 
-Treat these databases as sensitive because review records include DICOM bytes
-and paths. Restrict access and retention appropriately, and use only approved
-test data for the prototype.
+Treat the database and `MEDIA_ROOT` as sensitive: they hold paths, decisions
+and copies of reviewed DICOM files.
