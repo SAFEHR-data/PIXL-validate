@@ -51,6 +51,8 @@ from pixl_validate.summary import (
 )
 from pixl_validate.tasks import enqueue_scan
 
+# Sources discovery still finds; vanished or disabled ones are not served.
+PRESENT_SOURCES = Source.objects.filter(missing_since__isnull=True)
 READ_ERRORS = (OSError, ValueError, InvalidDicomError, DicomPreviewError)
 USE_CASE_MAX_LENGTH = 200
 
@@ -97,7 +99,7 @@ def _source_row(source: Source) -> dict:
 @login_required
 def source_status(request: HttpRequest, source_id: int) -> HttpResponse:
     """One Setup row; polled while a scan is queued or running."""
-    source = get_object_or_404(Source, pk=source_id)
+    source = get_object_or_404(PRESENT_SOURCES, pk=source_id)
     return render(request, "_source_row.html", {"row": _source_row(source)})
 
 
@@ -105,7 +107,7 @@ def source_status(request: HttpRequest, source_id: int) -> HttpResponse:
 @require_POST
 def scan(request: HttpRequest, source_id: int) -> HttpResponse:
     """Queue a scan of a source for the worker."""
-    source = get_object_or_404(Source, pk=source_id)
+    source = get_object_or_404(PRESENT_SOURCES, pk=source_id)
     notice = None
     try:
         source = enqueue_scan(source)
@@ -123,7 +125,7 @@ def scan(request: HttpRequest, source_id: int) -> HttpResponse:
 @require_POST
 def save_use_case(request: HttpRequest, source_id: int) -> HttpResponse:
     """Create or rename a source's use case."""
-    source = get_object_or_404(Source, pk=source_id)
+    source = get_object_or_404(PRESENT_SOURCES, pk=source_id)
     name = request.POST.get("name", "").strip()
     if not name or len(name) > USE_CASE_MAX_LENGTH:
         messages.error(
@@ -146,7 +148,7 @@ def save_use_case(request: HttpRequest, source_id: int) -> HttpResponse:
 @login_required
 def review(request: HttpRequest, source_id: int) -> HttpResponse:
     """Show the next series of the source's queue."""
-    source = get_object_or_404(Source, pk=source_id)
+    source = get_object_or_404(PRESENT_SOURCES, pk=source_id)
     use_case = UseCase.objects.filter(source=source).first()
     if use_case is None:
         messages.info(request, f"Give {source.label} a use case before reviewing it.")
@@ -157,7 +159,9 @@ def review(request: HttpRequest, source_id: int) -> HttpResponse:
 @login_required
 def review_series(request: HttpRequest, source_id: int, series_id: int) -> HttpResponse:
     """Open one series out of order, to review it again from Summary."""
-    use_case = get_object_or_404(UseCase, source_id=source_id)
+    use_case = get_object_or_404(
+        UseCase, source_id=source_id, source__missing_since__isnull=True
+    )
     series = get_object_or_404(
         Series.objects.select_related("study"),
         pk=series_id,
@@ -202,7 +206,7 @@ def _review_context(state: QueueState, notice: tuple[str, str] | None = None) ->
 @require_POST
 def decide(request: HttpRequest, source_id: int, series_id: int) -> HttpResponse:
     """Record a Valid or Invalid decision, then show the next series."""
-    source = get_object_or_404(Source, pk=source_id)
+    source = get_object_or_404(PRESENT_SOURCES, pk=source_id)
     use_case = get_object_or_404(UseCase, source=source)
     series = get_object_or_404(Series.objects.select_related("study"), pk=series_id)
     decision = request.POST.get("decision")

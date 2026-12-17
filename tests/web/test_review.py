@@ -53,9 +53,10 @@ class TestSetup:
         assert response["Location"] == reverse("home")
 
     def test_busy_scan_is_reported_and_polled(
-        self, signed_in: Client, folder: Path
+        self, signed_in: Client, folder: Path, settings: Settings
     ) -> None:
         """A second scan request while one runs is refused; the row keeps polling."""
+        settings.DICOM_MOUNTS = [folder]
         source = Source.objects.create(path=str(folder.resolve()), label="extract")
         source.scan_status = Source.ScanStatus.RUNNING
         source.scan_started_at = source.last_scanned_at = None
