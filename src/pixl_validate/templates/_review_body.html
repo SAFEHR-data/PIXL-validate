@@ -88,7 +88,9 @@
       <label for="notes">Notes (optional)</label>
       <textarea id="notes" name="notes"></textarea>
       <div class="buttons">
-        <button type="submit" name="decision" value="valid">Valid: no PID found</button>
+        <button type="submit" name="decision" value="valid" aria-keyshortcuts="V">
+          Valid: no PID found <kbd>V</kbd>
+        </button>
         <button type="submit" name="decision" value="invalid">Invalid: PID found</button>
       </div>
     </form>
