@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}Summary · PIXL Validate{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+  <h1>Review summary</h1>
+  <p>
+    Where each series stands for each use case. A decision counts only while the
+    series' files are unchanged since it was made; changed series need a fresh review.
+  </p>
+
+  <form method="get" class="inline-form" aria-label="Filters">
+    <select name="use_case" aria-label="Use case">
+      <option value="">All use cases</option>
+      {% for item in all_use_cases %}
+        <option value="{{ item.pk }}" {% if selected.use_case == item.pk|stringformat:"d" %}selected{% endif %}>{{ item.name }}</option>
+      {% endfor %}
+    </select>
+    <select name="status" aria-label="Status">
+      <option value="">Any status</option>
+      {% for item in statuses %}
+        <option value="{{ item.value }}" {% if selected.status == item.value %}selected{% endif %}>{{ item.label }}</option>
+      {% endfor %}
+    </select>
+    <select name="reviewer" aria-label="Reviewer">
+      <option value="">Any reviewer</option>
+      {% for item in reviewers %}
+        <option value="{{ item.username }}" {% if selected.reviewer == item.username %}selected{% endif %}>{{ item.username }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit">Filter</button>
+  </form>
+
+  <p>
+    Download the full decision log{% if selected.use_case %} for this use case{% endif %}:
+    <a href="{% url 'export_csv' %}{% if selected.use_case %}?use_case={{ selected.use_case }}{% endif %}">CSV</a> ·
+    <a href="{% url 'export_parquet' %}{% if selected.use_case %}?use_case={{ selected.use_case }}{% endif %}">Parquet</a>
+  </p>
+
+  {% for item in summaries %}
+    <section>
+      <h2>{{ item.use_case.name }}</h2>
+      <p class="muted">
+        Source: {{ item.use_case.source.label }} ·
+        {{ item.counts.valid|default:0 }} valid · {{ item.counts.invalid|default:0 }} invalid ·
+        {{ item.counts.stale|default:0 }} changed since review · {{ item.counts.undecided|default:0 }} not reviewed ·
+        {{ item.percent_valid }} of decided series valid
+      </p>
+      {% for study, rejected in item.rejected.items %}
+        <p class="notice error">
+          Study {{ study }} rejected because of series:
+          {% for series in rejected %}{{ series }}{% if not forloop.last %}, {% endif %}{% endfor %}.
+        </p>
+      {% endfor %}
+      {% if item.rows %}
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr><th>Study</th><th>Series</th><th>Status</th><th>Decided by</th><th>When</th><th>Notes</th><th></th></tr>
+            </thead>
+            <tbody>
+              {% for row in item.rows %}
+                <tr>
+                  <td>{{ row.series.study.path }}</td>
+                  <td>{{ row.series }}</td>
+                  <td>{{ row.status.label }}</td>
+                  <td>{{ row.review.reviewer|default:"" }}</td>
+                  <td>{{ row.review.created_at|date:"j M Y, H:i" }}</td>
+                  <td>{{ row.review.notes|default:"" }}</td>
+                  <td>
+                    {% if row.status == "valid" or row.status == "invalid" %}
+                      <a href="{% url 'review_series' item.use_case.source_id row.series.pk %}">Review again</a>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="muted">No series match these filters.</p>
+      {% endif %}
+      {% if user.is_staff %}
+        <details>
+          <summary>Delete this use case's reviews</summary>
+          <form method="post" action="{% url 'purge' item.use_case.pk %}" class="inline-form">
+            {% csrf_token %}
+            <p>
+              This deletes every review of “{{ item.use_case.name }}”, their stored DICOM
+              copies and the use case itself. A record of the deletion is kept. Type the
+              use case name to confirm.
+            </p>
+            <input name="confirm" aria-label="Type {{ item.use_case.name }} to confirm" autocomplete="off" />
+            <button type="submit" class="secondary">Delete reviews</button>
+          </form>
+        </details>
+      {% endif %}
+    </section>
+  {% empty %}
+    <p>No use cases yet. Give a source a use case on the <a href="{% url 'home' %}">Sources</a> page.</p>
+  {% endfor %}
+
+  {% if purges %}
+    <h2>Deleted reviews</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>When</th><th>By</th><th>Use case</th><th>Source</th><th>Reviews</th></tr></thead>
+        <tbody>
+          {% for item in purges %}
+            <tr>
+              <td>{{ item.purged_at|date:"j M Y, H:i" }}</td>
+              <td>{{ item.purged_by }}</td>
+              <td>{{ item.use_case_name }}</td>
+              <td>{{ item.source_label }}</td>
+              <td>{{ item.review_count }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+{% endblock %}

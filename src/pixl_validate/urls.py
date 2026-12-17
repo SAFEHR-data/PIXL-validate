@@ -16,6 +16,15 @@ urlpatterns = [
     path("sources/<int:source_id>/use-case/", views.save_use_case, name="use_case"),
     path("review/<int:source_id>/", views.review, name="review"),
     path(
+        "review/<int:source_id>/series/<int:series_id>/again/",
+        views.review_series,
+        name="review_series",
+    ),
+    path("summary/", views.summary, name="summary"),
+    path("summary/reviews.csv", views.export_csv, name="export_csv"),
+    path("summary/reviews.parquet", views.export_parquet, name="export_parquet"),
+    path("summary/purge/<int:use_case_id>/", views.purge, name="purge"),
+    path(
         "review/<int:source_id>/series/<int:series_id>/",
         views.decide,
         name="decide",
