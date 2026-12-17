@@ -53,6 +53,7 @@ def export_reviews(database: Path, folder: Path, deployment_id: str) -> tuple[in
     Each deployment writes only its own file, reviews-<deployment_id>.parquet,
     so deployments that share a folder never overwrite each other's reviews.
     Reviews already in the file are recognised by their UUID and not added again.
+    No file is written when there are no reviews.
 
     Returns:
         The number of reviews added and the total in the file.
@@ -77,6 +78,8 @@ def export_reviews(database: Path, folder: Path, deployment_id: str) -> tuple[in
         if record["Review UUID"] not in seen
     ]
     records = added + exported  # Newest first, like the review history.
+    if not records:  # A file without columns would break reading the shared folder.
+        return 0, 0
     folder.mkdir(parents=True, exist_ok=True)
     temporary = output.with_suffix(".tmp")  # One per deployment, like the file.
     temporary.write_bytes(reviews_parquet(records))
