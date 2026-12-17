@@ -1,0 +1,21 @@
+# Local development database: `make db` starts it, `make test` and `make web` use it.
+# Port 5433 avoids clashing with a Postgres already running on the host.
+name: pixl-validate-dev
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: pixl
+      POSTGRES_PASSWORD: pixl
+      POSTGRES_DB: pixl_validate
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pixl-dev-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pixl -d pixl_validate"]
+      interval: 2s
+      retries: 15
+
+volumes:
+  pixl-dev-db:
