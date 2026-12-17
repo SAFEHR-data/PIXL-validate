@@ -81,9 +81,9 @@ def export_reviews(database: Path, folder: Path, deployment_id: str) -> tuple[in
     if not records:  # A file without columns would break reading the shared folder.
         return 0, 0
     folder.mkdir(parents=True, exist_ok=True)
-    temporary = output.with_suffix(".tmp")  # One per deployment, like the file.
+    temporary = folder / f".{output.stem}.tmp"  # The dot makes pyarrow skip this file.
     temporary.write_bytes(reviews_parquet(records))
-    temporary.replace(output)  # A crash never leaves a half-written file.
+    temporary.replace(output)  # The old export stays until the new one is complete.
     return len(added), len(records)
 
 
