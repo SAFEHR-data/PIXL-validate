@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Sources · PIXL Validate{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+  <h1>DICOM sources</h1>
+  <p>
+    Scan a source to read its DICOM headers, give it a use case, then review its
+    series. Sources are the mounted folders of DICOM files or zips, and the included examples.
+  </p>
+  {% if rows %}
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr><th>Source</th><th>Scan</th><th>Use case</th><th>Review</th></tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}{% include "_source_row.html" %}{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p>No DICOM sources found. Upload data over FTPS, or ask an administrator to check the mounts.</p>
+  {% endif %}
+{% endblock %}

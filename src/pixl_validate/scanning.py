@@ -292,10 +292,16 @@ def _store_series(
             instance_number=instance.instance_number,
             is_first=instance is record.instances[0],
             is_last=instance is record.instances[-1],
+            signature=format_signature(signatures.get(instance.name)),
         )
         for instance in ends
     )
     return series
+
+
+def format_signature(signature: tuple[int, int] | None) -> str:
+    """Store a file signature as "size:value", or '' when the file was unreadable."""
+    return "" if signature is None else f"{signature[0]}:{signature[1]}"
 
 
 def _content_hash(
