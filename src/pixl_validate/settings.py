@@ -139,4 +139,7 @@ DICOM_MOUNTS = [
     for value in env.str("DICOM_MOUNTS", default="").split(os.pathsep)
     if value.strip()
 ]
+# Offer the generated example studies as a source; false hides them everywhere
+# except Summary's history of past decisions.
+INCLUDE_EXAMPLES = env.bool("INCLUDE_EXAMPLES", default=True)
 EXAMPLES_DIR = Path(env.str("EXAMPLES_DIR", default=str(BASE_DIR / "outputs/examples")))

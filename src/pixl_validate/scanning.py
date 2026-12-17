@@ -70,7 +70,7 @@ def _source_folders() -> dict[Path, str]:
         # Each folder of zipped studies, such as one extract, is its own source.
         for folder in sorted(zip_folders):
             folders.setdefault(folder, folder.relative_to(mount.parent).as_posix())
-    examples = _examples_folder()
+    examples = _examples_folder() if settings.INCLUDE_EXAMPLES else None
     if examples is not None:
         folders.setdefault(examples, EXAMPLES_LABEL)
     return folders
