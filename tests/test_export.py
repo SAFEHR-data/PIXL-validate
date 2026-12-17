@@ -104,10 +104,11 @@ def test_two_deployments_export_to_one_folder(
     tmp_path: Path, deployments: dict[str, list[str]]
 ) -> None:
     """
-    Check that two deployments sharing a folder each write their own file.
+    Check that deployments sharing a folder write separate files.
 
     Each deployment has its own database but may export to a shared folder.
     Separate files mean they can never overwrite each other's reviews.
+    A deployment without reviews writes no file.
     Reading the folder must still give every review once, with the
     deployment it came from.
     """
