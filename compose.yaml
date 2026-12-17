@@ -29,6 +29,7 @@ services:
         HTTPS_PROXY: $HTTPS_PROXY
     environment:
       DICOM_MOUNTS: /data/ftps
+      EXPORT_DIR: /data/export
       SIGNUP_INVITE_CODE: ${SIGNUP_INVITE_CODE:-}
       LOCAL_AUTH: ${LOCAL_AUTH:-true}
       ENABLE_SSO: ${ENABLE_SSO:-false}
@@ -39,6 +40,8 @@ services:
     volumes:
       - ftps-uploads:/data/ftps:ro
       - pixl-reviews:/var/lib/pixl
+      # Export folder
+      - ${EXPORT_HOST_DIR:?Set EXPORT_HOST_DIR in .env}:/data/export
     depends_on:
       - ftps
     restart: unless-stopped
