@@ -101,7 +101,10 @@ def show_export_status(database: Path, records: list[dict[str, str]]) -> None:
     """Say whether every review is exported, and offer to export missing ones."""
     folder = os.environ.get("EXPORT_DIR")
     if not folder:
-        st.warning("Export is not set up, so reviews are only stored in this app.")
+        st.warning(
+            "No export location has been set up, so new reviews cannot be exported. "
+            "Ask your administrator to set one up."
+        )
         return
     total = len(records)
     try:
