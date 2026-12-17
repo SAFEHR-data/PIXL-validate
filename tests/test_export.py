@@ -53,9 +53,12 @@ def test_second_export_adds_only_new_reviews(
     assert export_reviews(database, folder, "gae-1") == expected, (
         "Wrong number of total or added reviews"
     )
-    assert pq.read_table(folder / "reviews-gae-1.parquet").num_rows == expected[1], (
-        "Total number of reviews in the file does not match the reported number"
-    )
+    if export_reviews(database, folder, "gae-1") == (0, 0):
+        assert not folder.exists(), "No export file should be written without reviews"
+    else:
+        assert (
+            pq.read_table(folder / "reviews-gae-1.parquet").num_rows == expected[1]
+        ), "Total number of reviews in the file does not match the reported number"
 
 
 def test_unique_uuids(tmp_path: Path) -> None:
@@ -121,7 +124,7 @@ def test_two_deployments_export_to_one_folder(
             )
         export_reviews(database, folder, deployment_id)
 
-    files = sorted(path.name for path in folder.iterdir())
+    files = sorted(path.name for path in folder.glob("*"))
     expected_files = [
         f"reviews-{deployment_id}.parquet"
         for deployment_id, filenames in deployments.items()
@@ -131,14 +134,8 @@ def test_two_deployments_export_to_one_folder(
         f"Expected one export file per deployment with reviews, got {files}"
     )
 
-    table = pq.read_table(folder)
-    saved = sorted(
-        zip(
-            table.column("File").to_pylist(),
-            table.column("Deployment").to_pylist(),
-            strict=True,
-        )
-    )
+    records = pq.read_table(folder).to_pylist() if files else []
+    saved = sorted((record["File"], record["Deployment"]) for record in records)
     expected = sorted(
         (filename, deployment_id)
         for deployment_id, filenames in deployments.items()
