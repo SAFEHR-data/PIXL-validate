@@ -56,6 +56,9 @@ rate, a breakdown by use case, and the decision history. Filter the history by
 use case, folder, reviewer, or decision. Counts represent saved decisions, not
 unique files or remaining queue items. Use **Refresh** to load newer decisions.
 
+The page also shows whether all reviews have been exported. If some are missing,
+choose **Export now**. Do not copy patient details in your notes, instead describe what you found, for example "name visible in image".
+
 ## Review limitations
 
 This prototype does not guarantee that data is de-identified and is not for
