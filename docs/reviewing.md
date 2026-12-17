@@ -41,7 +41,9 @@ of its first instance. Select an image to open it at full resolution in a new
 tab.
 
 Choose **Valid: no PID found** or **Invalid: PID found**, with optional notes.
-The next series appears straight away. The decision is stored with your
+The next series appears straight away. Press **V** to record **Valid** from
+the keyboard; the shortcut is ignored while you type notes and until both images
+have loaded. The decision is stored with your
 username, the time, the app version, a metadata snapshot and a copy of the
 series' first instance.
 

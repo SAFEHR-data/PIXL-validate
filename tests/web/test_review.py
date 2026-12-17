@@ -136,6 +136,8 @@ class TestReviewPage:
         assert reverse("frame", args=[first.pk, "last"]) in page
         assert "Series Instance UID" in page
         assert 'target="_blank"' in page
+        assert 'aria-keyshortcuts="V"' in page
+        assert "pixl_validate/review-shortcuts.js" in page
 
     def test_frame_pngs_are_served_and_cached(
         self, signed_in: Client, use_case: UseCase, media_root: Path
