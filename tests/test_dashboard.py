@@ -5,6 +5,7 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 from pydicom import data, dcmread
@@ -77,8 +78,8 @@ def test_accept_and_reject(dashboard: AppTest, review_files: Path) -> None:
 
     with closing(sqlite3.connect(database)) as connection:
         rows = connection.execute(
-            "SELECT filename, dicom_data, validator, accepted, notes, reviewed_at "
-            "FROM reviews ORDER BY id",
+            "SELECT filename, dicom_data, validator, accepted, notes, reviewed_at, "
+            "review_uuid FROM reviews ORDER BY id",
         ).fetchall()
     assert [row[:5] for row in rows] == [
         (
@@ -97,6 +98,7 @@ def test_accept_and_reject(dashboard: AppTest, review_files: Path) -> None:
         ),
     ]
     assert all(row[5] for row in rows)
+    assert len({UUID(row[6]) for row in rows}) == len(rows)
 
 
 def test_rejected_series_keeps_study_in_queue_and_survives_restart(
@@ -301,6 +303,10 @@ def test_legacy_database_migration(tmp_path: Path) -> None:
             "SELECT filename, use_case, manufacturer, study_instance_uid "
             "FROM reviews ORDER BY rowid",
         ).fetchall() == [("old.dcm", "", "", ""), ("new.dcm", "Research", "", "")]
+        uuids = [
+            row[0] for row in connection.execute("SELECT review_uuid FROM reviews")
+        ]
+    assert len({UUID(value) for value in uuids}) == len(uuids)
 
 
 def test_folder_settings_persist_before_decisions(review_files: Path) -> None:

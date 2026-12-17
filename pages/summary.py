@@ -1,17 +1,19 @@
 # Copyright (c) 2026 SAFEHR Data
 """Inspect recorded decisions and statistics across review sessions."""
 
-import csv
 import os
 import sqlite3
-from contextlib import closing
-from io import BytesIO, StringIO
 from pathlib import Path
 
-import pyarrow as pa
-import pyarrow.parquet as pq
 import streamlit as st
 
+from pixl_validate.export import (
+    count_unexported,
+    database_snapshot,
+    export_if_configured,
+    reviews_csv,
+    reviews_parquet,
+)
 from pixl_validate.reviews import review_history
 from pixl_validate.session import set_flash, show_flash
 from pixl_validate.sources import study_of
@@ -43,6 +45,7 @@ def main() -> None:
     if not records:
         st.info("No reviews have been recorded yet.")
         return
+    show_export_status(database, records)
 
     for row in records:
         row["Folder"] = (
@@ -94,6 +97,29 @@ def main() -> None:
     st.dataframe(records, hide_index=True, width="stretch")
 
 
+def show_export_status(database: Path, records: list[dict[str, str]]) -> None:
+    """Say whether every review is exported, and offer to export missing ones."""
+    folder = os.environ.get("EXPORT_DIR")
+    if not folder:
+        st.warning(
+            "No export location has been set up, so new reviews cannot be exported. "
+            "Ask your administrator to set one up."
+        )
+        return
+    total = len(records)
+    try:
+        missing = count_unexported(database, records, Path(folder))
+        if not missing:
+            st.success(f"All {total} reviews have been exported.")
+            return
+        st.warning(f"{missing} of {total} reviews have not been exported yet.")
+        if st.button("Export now"):
+            export_if_configured(database)
+            st.rerun()
+    except (sqlite3.Error, OSError, ValueError) as exc:
+        st.error(f"Could not check or update the export: {exc}")
+
+
 def show_downloads(database: Path) -> None:
     """Offer full database and CSV downloads when a database exists."""
     if not database.exists():
@@ -128,33 +154,6 @@ def show_downloads(database: Path) -> None:
         mime="application/vnd.apache.parquet",
         width="stretch",
     )
-
-
-def reviews_parquet(records: list[dict[str, str]]) -> bytes:
-    """Encode review metadata as Parquet without binary DICOM payloads."""
-    output = BytesIO()
-    pq.write_table(pa.Table.from_pylist(records), output)
-    return output.getvalue()
-
-
-def reviews_csv(records: list[dict[str, str]]) -> bytes:
-    """Encode review metadata as CSV without binary DICOM payloads."""
-    output = StringIO(newline="")
-    if records:
-        writer = csv.DictWriter(output, fieldnames=list(records[0]))
-        writer.writeheader()
-        writer.writerows(records)
-    return output.getvalue().encode("utf-8")
-
-
-def database_snapshot(database: Path) -> bytes:
-    """Serialize a consistent SQLite snapshot, including WAL-backed changes."""
-    with (
-        closing(sqlite3.connect(database)) as source,
-        closing(sqlite3.connect(":memory:")) as snapshot,
-    ):
-        source.backup(snapshot)
-        return snapshot.serialize()
 
 
 @st.dialog("Delete review database?")
