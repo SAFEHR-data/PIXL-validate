@@ -10,6 +10,8 @@ from dicom.series import DicomSeriesScan, scan_dicom_series
 from pixl_validate.sources import list_dicoms, source_path
 from pixl_validate.uploads import save_uploads
 
+SourceFingerprint = tuple[tuple[str, int, int], ...]
+
 
 def review_sources(directory: Path) -> DicomSeriesScan:
     """Scan source instances, excluding unrelated uploaded batches."""
@@ -17,7 +19,43 @@ def review_sources(directory: Path) -> DicomSeriesScan:
     exclusions = (
         () if directory.resolve().is_relative_to(upload_root) else (upload_root,)
     )
+    return _cached_scan(
+        directory, exclusions, source_fingerprint(directory, exclusions)
+    )
+
+
+@st.cache_resource(max_entries=4, show_spinner="Reading DICOM headers…")
+def _cached_scan(
+    directory: Path,
+    exclusions: tuple[Path, ...],
+    fingerprint: SourceFingerprint,  # noqa: ARG001 - part of the cache key
+) -> DicomSeriesScan:
+    """
+    Scan once per source state; ``fingerprint`` only keys the cache.
+
+    Streamlit reruns the page on every interaction, and rescanning a large source
+    means reading every DICOM header again. The scan is shared, not copied, so
+    callers must treat it as read-only.
+    """
     return scan_dicom_series(directory, exclude_paths=exclusions)
+
+
+def source_fingerprint(
+    directory: Path, exclusions: tuple[Path, ...] = ()
+) -> SourceFingerprint:
+    """Cheaply identify the current .dcm and .zip files by path, size and mtime."""
+    entries = []
+    for path in directory.resolve().rglob("*"):
+        if path.suffix.lower() not in {".dcm", ".zip"}:
+            continue
+        if any(path.is_relative_to(root) for root in exclusions):
+            continue
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        entries.append((path.as_posix(), stat.st_size, stat.st_mtime_ns))
+    return tuple(sorted(entries))
 
 
 def select_source() -> Path | None:

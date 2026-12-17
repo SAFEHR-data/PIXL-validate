@@ -11,7 +11,6 @@ from pathlib import Path, PurePosixPath
 
 import numpy as np
 from pydicom import Dataset, dcmread
-from pydicom.errors import InvalidDicomError
 
 from dicom.extract_data import (
     PIXEL_DATA_TAGS,
@@ -21,7 +20,12 @@ from dicom.extract_data import (
     build_series_preview,
     render_series_preview,
 )
-from pixl_validate.sources import list_dicoms, read_dicom, source_path
+from pixl_validate.sources import (
+    list_dicoms,
+    read_dicom,
+    read_dicom_headers,
+    source_path,
+)
 
 # A canonical path has study/series directories; the patient directory is optional.
 STUDY_SERIES_DIRECTORY_COUNT = 2
@@ -111,11 +115,12 @@ def _read_instances(
     source: Path, names: list[str]
 ) -> tuple[list[DicomInstanceRecord], list[str], list[str]]:
     """Read each DICOM header and collect per-file warnings and errors."""
+    headers = dict(read_dicom_headers(source, names))
     records = []
     warnings = []
     errors = []
     for name in names:
-        record, file_warnings, error = _read_instance(source, name)
+        record, file_warnings, error = _read_instance(source, name, headers[name])
         warnings.extend(file_warnings)
         if error:
             errors.append(error)
@@ -125,16 +130,14 @@ def _read_instances(
 
 
 def _read_instance(
-    source: Path, name: str
+    source: Path, name: str, header: Dataset | Exception
 ) -> tuple[DicomInstanceRecord | None, list[str], str | None]:
-    """Read and validate one DICOM header."""
+    """Validate one DICOM header read by ``read_dicom_headers``."""
     study_path, series_path, path_warning = _hierarchy_paths(source, name)
     warnings = [path_warning] if path_warning else []
-    try:
-        data = read_dicom(source, name)
-        dataset = dcmread(BytesIO(data), stop_before_pixels=True)
-    except (InvalidDicomError, OSError, ValueError) as exc:
-        return None, warnings, f"{name}: could not read DICOM metadata: {exc}"
+    if isinstance(header, Exception):
+        return None, warnings, f"{name}: could not read DICOM metadata: {header}"
+    dataset = header
 
     warnings.extend(_instance_warnings(dataset, name))
     record = DicomInstanceRecord(
