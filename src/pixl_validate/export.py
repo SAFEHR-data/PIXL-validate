@@ -8,11 +8,14 @@ import sys
 from contextlib import closing
 from io import BytesIO, StringIO
 from pathlib import Path
+from threading import Lock
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 
 from pixl_validate.reviews import create_reviews_table, review_history
+
+EXPORT_LOCK = Lock()
 
 
 def reviews_parquet(records: list[dict[str, str]]) -> bytes:
@@ -46,6 +49,28 @@ def database_snapshot(database: Path) -> bytes:
         return snapshot.serialize()
 
 
+def export_file(folder: Path, deployment_id: str) -> Path:
+    """Return the path of this deployment's own export file."""
+    if not deployment_id:
+        msg = "Set a deployment ID, so each deployment has its own export file."
+        raise ValueError(msg)
+    return folder / f"reviews-{deployment_id}.parquet"
+
+
+def exported_reviews(output: Path) -> list[dict[str, str]]:
+    """Read the reviews already in an export file."""
+    return pq.read_table(output).to_pylist() if output.exists() else []
+
+
+def count_unexported(
+    records: list[dict[str, str]], folder: Path, deployment_id: str
+) -> int:
+    """Count the reviews that are not in this deployment's export file."""
+    exported = exported_reviews(export_file(folder, deployment_id))
+    seen = {record["Review UUID"] for record in exported}
+    return sum(record["Review UUID"] not in seen for record in records)
+
+
 def export_reviews(database: Path, folder: Path, deployment_id: str) -> tuple[int, int]:
     """
     Add new reviews to this deployment's file in the export folder.
@@ -63,14 +88,11 @@ def export_reviews(database: Path, folder: Path, deployment_id: str) -> tuple[in
             share one file.
 
     """
-    if not deployment_id:
-        msg = "Set a deployment ID, so each deployment has its own export file."
-        raise ValueError(msg)
+    output = export_file(folder, deployment_id)
     if database.exists():
         with closing(sqlite3.connect(database)) as connection, connection:
             create_reviews_table(connection)
-    output = folder / f"reviews-{deployment_id}.parquet"
-    exported = pq.read_table(output).to_pylist() if output.exists() else []
+    exported = exported_reviews(output)
     seen = {record["Review UUID"] for record in exported}
     added = [
         {**record, "Deployment": deployment_id}
@@ -85,6 +107,18 @@ def export_reviews(database: Path, folder: Path, deployment_id: str) -> tuple[in
     temporary.write_bytes(reviews_parquet(records))
     temporary.replace(output)
     return len(added), len(records)
+
+
+def export_if_configured(database: Path) -> None:
+    """
+    Export the reviews if EXPORT_DIR is set.
+
+    Exports run one at a time, because they share a temporary file. Two people
+    saving a review at once could otherwise break each other's export.
+    """
+    if folder := os.environ.get("EXPORT_DIR"):
+        with EXPORT_LOCK:
+            export_reviews(database, Path(folder), os.environ.get("DEPLOYMENT_ID", ""))
 
 
 # Run with `python -m pixl_validate.export`. Set EXPORT_DIR and DEPLOYMENT_ID.

@@ -16,6 +16,7 @@ from dicom.extract_data import (
     build_series_preview,
     render_series_preview,
 )
+from pixl_validate.export import export_if_configured
 from pixl_validate.reviews import rejected_studies, reviewed_files, save_review
 from pixl_validate.session import set_flash, show_flash
 from pixl_validate.sources import list_dicoms, read_dicom, source_path
@@ -119,6 +120,7 @@ def main() -> None:
             st.session_state["review_message"] = (
                 f"Review saved: {filename} — {decision}.",
                 accepted,
+                export_error(database),
             )
             st.rerun()
 
@@ -126,11 +128,25 @@ def main() -> None:
 def show_review_message() -> None:
     """Display and clear the latest saved review decision."""
     if review_message := st.session_state.pop("review_message", None):
-        message, accepted = review_message
+        message, accepted, error = review_message
         if accepted:
             st.success(message)
         else:
             st.error(message)
+        if error:
+            st.warning(
+                f"Your review is saved, but could not be exported: {error} "
+                "It will be included in the next export."
+            )
+
+
+def export_error(database: Path) -> str:
+    """Export the saved review and return the error, or '' if it worked."""
+    try:
+        export_if_configured(database)
+    except (sqlite3.Error, OSError, ValueError) as exc:
+        return f"{str(exc).rstrip('.')}."
+    return ""
 
 
 def review_sources(directory: Path) -> dict[str, str]:

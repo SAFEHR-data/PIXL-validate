@@ -7,7 +7,13 @@ from pathlib import Path
 
 import streamlit as st
 
-from pixl_validate.export import database_snapshot, reviews_csv, reviews_parquet
+from pixl_validate.export import (
+    count_unexported,
+    database_snapshot,
+    export_if_configured,
+    reviews_csv,
+    reviews_parquet,
+)
 from pixl_validate.reviews import review_history
 from pixl_validate.session import set_flash, show_flash
 from pixl_validate.sources import study_of
@@ -39,6 +45,7 @@ def main() -> None:
     if not records:
         st.info("No reviews have been recorded yet.")
         return
+    show_export_status(database, records)
 
     for row in records:
         row["Folder"] = (
@@ -88,6 +95,28 @@ def main() -> None:
     st.dataframe(breakdown, hide_index=True, width="stretch")
     st.subheader("Review history")
     st.dataframe(records, hide_index=True, width="stretch")
+
+
+def show_export_status(database: Path, records: list[dict[str, str]]) -> None:
+    """Say whether every review is exported, and offer to export missing ones."""
+    folder = os.environ.get("EXPORT_DIR")
+    if not folder:
+        st.warning("Export is not set up, so reviews are only stored in this app.")
+        return
+    total = len(records)
+    try:
+        missing = count_unexported(
+            records, Path(folder), os.environ.get("DEPLOYMENT_ID", "")
+        )
+        if not missing:
+            st.success(f"All {total} reviews have been exported.")
+            return
+        st.warning(f"{missing} of {total} reviews have not been exported yet.")
+        if st.button("Export now"):
+            export_if_configured(database)
+            st.rerun()
+    except (sqlite3.Error, OSError, ValueError) as exc:
+        st.error(f"Could not check or update the export: {exc}")
 
 
 def show_downloads(database: Path) -> None:
