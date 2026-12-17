@@ -12,3 +12,6 @@ from pixl_validate.settings import *  # noqa: F403
 
 # Hashing with the production hasher makes every login test slow.
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+# Run tasks in-process so tests need no worker.
+TASKS = {"default": {"BACKEND": "django.tasks.backends.immediate.ImmediateBackend"}}

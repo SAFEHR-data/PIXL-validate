@@ -8,7 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from pixl_validate.sources import list_dicoms, read_dicom, source_path, study_of
+from pixl_validate.sources import (
+    file_signatures,
+    list_dicoms,
+    read_dicom,
+    source_path,
+    study_of,
+)
 
 
 def make_zip(path: Path, members: dict[str, bytes]) -> Path:
@@ -128,3 +134,31 @@ def test_folder_named_like_a_zip_is_a_folder(tmp_path: Path) -> None:
     (tmp_path / "export.zip" / "a.dcm").write_bytes(b"a")
     assert list_dicoms(tmp_path).names == ["export.zip/a.dcm"]
     assert read_dicom(tmp_path, "export.zip/a.dcm") == b"a"
+
+
+def test_file_signatures_fingerprint_loose_files_and_zip_members(
+    tmp_path: Path,
+) -> None:
+    """Loose files use size and mtime; zip members use size and CRC-32."""
+    (tmp_path / "loose.dcm").write_bytes(b"abc")
+    archive = make_zip(tmp_path / "batch.zip", {"study/1.dcm": b"hello"})
+    (tmp_path / "broken.zip").write_bytes(b"not a zip")
+
+    signatures = file_signatures(
+        tmp_path,
+        [
+            "loose.dcm",
+            "gone.dcm",
+            "batch.zip/study/1.dcm",
+            "batch.zip/study/absent.dcm",
+            "broken.zip/x.dcm",
+        ],
+    )
+
+    stat = (tmp_path / "loose.dcm").stat()
+    with zipfile.ZipFile(archive) as zipped:
+        crc = zipped.getinfo("study/1.dcm").CRC
+    assert signatures == {
+        "loose.dcm": (3, stat.st_mtime_ns),
+        "batch.zip/study/1.dcm": (5, crc),
+    }

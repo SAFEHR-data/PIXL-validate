@@ -42,6 +42,7 @@ classifiers = [
 dependencies = [
     "django-axes>=9.1",
     "django-environ>=0.14",
+    "django-tasks-db>=0.13",
     "django>=6.0.11,<6.1",
     "matplotlib>=3.11.2",
     "numpy>=2.5.4",
