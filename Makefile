@@ -6,15 +6,20 @@ UV ?= uv
 RUN = $(UV) run --locked --group test
 ARGS ?=
 HOOK ?=
+DEV_DATABASE_URL ?= postgres://pixl:pixl@localhost:5433/pixl_validate
+DJANGO = DEBUG=true SECRET_KEY=dev-only-insecure-key DATABASE_URL=$(DEV_DATABASE_URL) $(RUN) python manage.py
 
-.PHONY: help sync app test typecheck pre-commit examples example-metadata example-sample example-series download-samples
+.PHONY: help sync app db web superuser test typecheck pre-commit examples example-metadata example-sample example-series download-samples
 
 help:
 	@printf '%s\n' \
 	  'make sync              Install locked development and test dependencies' \
 	  'make app               Start the Streamlit review app' \
+	  'make db                Start the development Postgres (Docker, port 5433)' \
+	  'make web               Migrate and start the Django development server' \
+	  'make superuser         Create a Django administrator account' \
 	  'make download-samples  Fetch five DICOM samples for the dashboard' \
-	  'make test              Run pytest with a coverage report (optional ARGS="-q")' \
+	  'make test              Start the database and run pytest with coverage (optional ARGS="-q")' \
 	  'make typecheck         Run ty across the project' \
 	  'make pre-commit        Run all hooks (optional HOOK=ty)' \
 	  'make examples          Run all three examples with their defaults' \
@@ -30,10 +35,21 @@ app:
 	$(RUN) python -m pixl_validate.create_user --ensure-admin
 	$(RUN) streamlit run app.py $(ARGS)
 
+db:
+	docker compose -f compose.dev.yaml up -d --wait
+
+web: db
+	$(DJANGO) migrate
+	$(DJANGO) runserver $(ARGS)
+
+superuser: db
+	$(DJANGO) migrate
+	$(DJANGO) createsuperuser
+
 download-samples:
 	$(RUN) python -m examples.download_samples $(ARGS)
 
-test:
+test: db
 	$(RUN) pytest --cov --cov-report=term-missing $(ARGS)
 
 typecheck:
