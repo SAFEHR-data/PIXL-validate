@@ -77,13 +77,13 @@ def export_reviews(database: Path, folder: Path, deployment_id: str) -> tuple[in
         for record in review_history(database)
         if record["Review UUID"] not in seen
     ]
-    records = added + exported  # Newest first, like the review history.
-    if not records:  # A file without columns would break reading the shared folder.
+    records = added + exported
+    if not records:  # An empty file would break reading the folder.
         return 0, 0
     folder.mkdir(parents=True, exist_ok=True)
-    temporary = folder / f".{output.stem}.tmp"  # The dot makes pyarrow skip this file.
+    temporary = folder / f".{output.stem}.tmp"  # Pyarrow skips dot files.
     temporary.write_bytes(reviews_parquet(records))
-    temporary.replace(output)  # The old export stays until the new one is complete.
+    temporary.replace(output)
     return len(added), len(records)
 
 
