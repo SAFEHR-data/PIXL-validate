@@ -45,7 +45,7 @@ def main() -> None:
         return
 
     for row in records:
-        row["Folder"] = (
+        row["Folder"] = row["Study path"] or (
             Path(study_of(row["Source path"])).as_posix() if row["Source path"] else ""
         )
     filters = {}

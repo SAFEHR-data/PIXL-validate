@@ -11,7 +11,14 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from pages.summary import reviews_parquet
-from pixl_validate.reviews import rejected_studies, review_history, save_review
+from pixl_validate.reviews import (
+    CurrentSeriesReview,
+    rejected_series,
+    rejected_studies,
+    review_history,
+    reviewed_series,
+    save_review,
+)
 from tests.test_support import authenticated_app
 
 APP = Path(__file__).resolve().parents[1] / "app.py"
@@ -182,4 +189,133 @@ def test_rejected_studies_require_complete_latest_decisions(tmp_path: Path) -> N
     assert rejected_studies(database, "Research", paths[:2]) == {
         str(Path("/dicoms/study1")): ["c.dcm"],
     }
+
+
+def test_series_decisions_complete_study_and_replace_older_decisions(
+    tmp_path: Path,
+) -> None:
+    """Track one decision per series and use the latest series decision."""
+    database = tmp_path / "reviews.sqlite3"
+    study_path = "/dicoms/study"
+    current = [
+        CurrentSeriesReview(
+            "series-a",
+            study_path,
+            f"{study_path}/series-a",
+            ("/dicoms/study/series-a/MR001.dcm",),
+        ),
+        CurrentSeriesReview(
+            "series-b",
+            study_path,
+            f"{study_path}/series-b",
+            ("/dicoms/study/series-b/MR001.dcm",),
+        ),
+    ]
+    for key, path, accepted in (
+        ("series-a", current[0].series_path, False),
+        ("series-b", current[1].series_path, True),
+    ):
+        save_review(
+            database,
+            filename=Path(path).name,
+            dicom_data=b"representative DICOM",
+            validator="Ada",
+            accepted=accepted,
+            use_case="Research",
+            source_path=f"{path}/MR001.dcm",
+            study_path=study_path,
+            series_path=path,
+            study_uid="1.2.3",
+            series_uid=key,
+            series_key=key,
+        )
+
+    assert reviewed_series(database, "Research") == {"series-a", "series-b"}
+    assert rejected_series(database, "Research", current) == {
+        study_path: ["series-a"],
+    }
+    history = review_history(database)
+    assert history[0]["Study path"] == study_path
+    assert history[0]["Series path"] == current[1].series_path
+
+    save_review(
+        database,
+        filename="MR001.dcm",
+        dicom_data=b"representative DICOM",
+        validator="Grace",
+        accepted=True,
+        use_case="Research",
+        source_path="/dicoms/study/series-a/MR001.dcm",
+        study_path=study_path,
+        series_path=current[0].series_path,
+        study_uid="1.2.3",
+        series_uid="series-a",
+        series_key="series-a",
+    )
+    assert rejected_series(database, "Research", current) == {}
+
+
+def test_series_status_uses_complete_legacy_file_history(tmp_path: Path) -> None:
+    """Treat a legacy series as complete only after every current file is reviewed."""
+    database = tmp_path / "reviews.sqlite3"
+    current = CurrentSeriesReview(
+        key="series-a",
+        study_path="/dicoms/study",
+        series_path="/dicoms/study/series-a",
+        source_paths=(
+            "/dicoms/study/series-a/MR001.dcm",
+            "/dicoms/study/series-a/MR002.dcm",
+        ),
+    )
+    for path, accepted in ((current.source_paths[0], True),):
+        save_review(
+            database,
+            filename=Path(path).name,
+            dicom_data=b"legacy file",
+            validator="Ada",
+            accepted=accepted,
+            use_case="Research",
+            source_path=path,
+        )
+    assert rejected_series(database, "Research", [current]) == {}
+
+    save_review(
+        database,
+        filename=Path(current.source_paths[1]).name,
+        dicom_data=b"legacy file",
+        validator="Ada",
+        accepted=False,
+        use_case="Research",
+        source_path=current.source_paths[1],
+    )
+    assert rejected_series(database, "Research", [current]) == {
+        current.study_path: ["series-a"],
+    }
     assert rejected_studies(database, "Research", []) == {}
+
+
+def test_series_status_supports_legacy_schema_and_external_series_path(
+    tmp_path: Path,
+) -> None:
+    """Read legacy file decisions and safely label a series outside the study."""
+    database = tmp_path / "reviews.sqlite3"
+    current = CurrentSeriesReview(
+        "series-a", "/study", "/other/series-a", ("/study/image001.dcm",)
+    )
+    assert reviewed_series(database, "Research") == set()
+    assert rejected_series(database, "Research", [current]) == {}
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("CREATE TABLE reviews (filename TEXT)")
+    assert reviewed_series(database, "Research") == set()
+    assert rejected_series(database, "Research", [current]) == {}
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("DROP TABLE reviews")
+        connection.execute(
+            "CREATE TABLE reviews (use_case TEXT, source_path TEXT, accepted INTEGER)"
+        )
+        connection.execute(
+            "INSERT INTO reviews VALUES (?, ?, ?)",
+            ("Research", current.source_paths[0], 0),
+        )
+    assert reviewed_series(database, "Research") == set()
+    assert rejected_series(database, "Research", [current]) == {"/study": ["series-a"]}

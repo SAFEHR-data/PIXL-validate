@@ -7,12 +7,14 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 from matplotlib import pyplot as plt
+from PIL import Image
 from pydicom.dataset import Dataset
 
 from dicom.extract_data import (
     DicomImage,
     DicomSeriesPreview,
     image_to_figure,
+    image_to_png,
     metadata_rows,
     render_series_preview,
 )
@@ -52,6 +54,15 @@ def test_rgb_figure() -> None:
     figure = image_to_figure(DicomImage(dataset=dataset, frame_index=0, pixels=pixels))
 
     np.testing.assert_array_equal(figure.axes[0].images[0].get_array(), pixels)
+
+
+def test_full_resolution_png_preserves_frame_dimensions() -> None:
+    """Keep the original pixel dimensions in the image used by the zoom view."""
+    pixels = np.arange(600, dtype=np.uint16).reshape(20, 30)
+    image = DicomImage(dataset=Dataset(), frame_index=0, pixels=pixels)
+
+    with Image.open(BytesIO(image_to_png(image))) as rendered:
+        assert rendered.size == (30, 20)
 
 
 @pytest.mark.parametrize("frame_count", [0, 1, 2])

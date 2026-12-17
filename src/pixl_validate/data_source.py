@@ -6,8 +6,56 @@ from pathlib import Path
 
 import streamlit as st
 
-from pixl_validate.sources import list_dicoms
+from dicom.series import DicomSeriesScan, scan_dicom_series
+from pixl_validate.sources import list_dicoms, source_path
 from pixl_validate.uploads import save_uploads
+
+SourceFingerprint = tuple[tuple[str, int, int], ...]
+
+
+def review_sources(directory: Path) -> DicomSeriesScan:
+    """Scan source instances, excluding unrelated uploaded batches."""
+    upload_root = Path(os.environ.get("UPLOAD_DIR", "outputs/uploads")).resolve()
+    exclusions = (
+        () if directory.resolve().is_relative_to(upload_root) else (upload_root,)
+    )
+    return _cached_scan(
+        directory, exclusions, source_fingerprint(directory, exclusions)
+    )
+
+
+@st.cache_resource(max_entries=4, show_spinner="Reading DICOM headers…")
+def _cached_scan(
+    directory: Path,
+    exclusions: tuple[Path, ...],
+    fingerprint: SourceFingerprint,  # noqa: ARG001 - part of the cache key
+) -> DicomSeriesScan:
+    """
+    Scan once per source state; ``fingerprint`` only keys the cache.
+
+    Streamlit reruns the page on every interaction, and rescanning a large source
+    means reading every DICOM header again. The scan is shared, not copied, so
+    callers must treat it as read-only.
+    """
+    return scan_dicom_series(directory, exclude_paths=exclusions)
+
+
+def source_fingerprint(
+    directory: Path, exclusions: tuple[Path, ...] = ()
+) -> SourceFingerprint:
+    """Cheaply identify the current .dcm and .zip files by path, size and mtime."""
+    entries = []
+    for path in directory.resolve().rglob("*"):
+        if path.suffix.lower() not in {".dcm", ".zip"}:
+            continue
+        if any(path.is_relative_to(root) for root in exclusions):
+            continue
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        entries.append((path.as_posix(), stat.st_size, stat.st_mtime_ns))
+    return tuple(sorted(entries))
 
 
 def select_source() -> Path | None:
@@ -97,34 +145,42 @@ def mounted_folder() -> Path | None:
 
 
 def example_folder() -> Path | None:
-    """Offer sample folders found under the configured example root."""
+    """Offer generated examples as one clean root containing complete studies."""
     root = Path(os.environ.get("DICOM_DIR", "outputs")).resolve()
+    examples_root = root / "examples"
+    expanded_examples = examples_root / "patient-studies-250"
+    patient_studies = examples_root / "patient-studies"
+    multi_series_examples = examples_root / "multi-series-studies"
+    previous_examples = examples_root / "multiple-instances"
+    if expanded_examples.is_dir():
+        root = expanded_examples
+    elif patient_studies.is_dir():
+        root = patient_studies
+    elif multi_series_examples.is_dir():
+        root = multi_series_examples
+    elif previous_examples.is_dir():
+        root = previous_examples
+    elif examples_root.is_dir():
+        root = examples_root
     upload_root = Path(os.environ.get("UPLOAD_DIR", "outputs/uploads")).resolve()
     try:
-        folders = sorted(
-            {
-                path.parent
-                for path in root.rglob("*")
-                if path.is_file()
-                and path.suffix.lower() == ".dcm"
-                and not path.resolve().is_relative_to(upload_root)
-            }
-        )
+        listing = list_dicoms(root)
+        examples = [
+            name
+            for name in listing.names
+            if not Path(source_path(root, name)).is_relative_to(upload_root)
+        ]
     except OSError as exc:
         st.error(f"Could not load examples: {exc}")
         return None
-    if not folders:
+    if not examples:
         st.info(
             "No example DICOM files found. Run `make download-samples`, "
             "or upload a folder."
         )
         return None
-    selected = Path(st.session_state.get("directory", root))
     return st.selectbox(
         "Example folder",
-        folders,
-        index=folders.index(selected) if selected in folders else 0,
-        format_func=lambda path: (
-            str(path.relative_to(root)) if path != root else root.name
-        ),
+        [root],
+        format_func=lambda path: path.name,
     )

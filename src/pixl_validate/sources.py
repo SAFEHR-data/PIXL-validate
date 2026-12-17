@@ -11,10 +11,23 @@ treated as one study.
 import os
 import zipfile
 import zlib
+from collections.abc import Iterator
 from dataclasses import dataclass, field
+from itertools import groupby
 from pathlib import Path, PurePosixPath
 
+from pydicom import Dataset, dcmread
+from pydicom.errors import InvalidDicomError
+
 DEFAULT_MAX_DICOM_BYTES = 2 * 1024**3
+
+_ZIP_READ_ERRORS = (
+    zipfile.BadZipFile,
+    zlib.error,
+    EOFError,
+    NotImplementedError,
+    RuntimeError,
+)
 
 _SUPPORTED_ZIP_COMPRESSION = {
     zipfile.ZIP_STORED,
@@ -125,7 +138,7 @@ def read_dicom(source: Path, name: str) -> bytes:
     if not _safe_member(member):
         msg = f"Invalid zip member name: {member!r}"
         raise ValueError(msg)
-    limit = int(os.environ.get("MAX_DICOM_BYTES", DEFAULT_MAX_DICOM_BYTES))
+    limit = _max_dicom_bytes()
     with _open_zip(archive) as zipped:
         try:
             info = zipped.getinfo(member)
@@ -137,15 +150,86 @@ def read_dicom(source: Path, name: str) -> bytes:
             raise ValueError(msg)
         try:
             return zipped.read(info)
-        except (
-            zipfile.BadZipFile,
-            zlib.error,
-            EOFError,
-            NotImplementedError,
-            RuntimeError,
-        ) as exc:
+        except _ZIP_READ_ERRORS as exc:
             msg = f"Could not read {member} from {archive}: {exc}"
             raise ValueError(msg) from exc
+
+
+def _max_dicom_bytes() -> int:
+    return int(os.environ.get("MAX_DICOM_BYTES", DEFAULT_MAX_DICOM_BYTES))
+
+
+def read_dicom_headers(
+    source: Path, names: list[str]
+) -> Iterator[tuple[str, Dataset | Exception]]:
+    """
+    Read the metadata of each named DICOM file without its pixel data.
+
+    Each zip is opened once for all of its members, and members are streamed so
+    only the header bytes are decompressed. Failures are yielded per name rather
+    than raised. Results come grouped by archive, not in the input order.
+    """
+
+    def archive_of(name: str) -> Path | None:
+        located = _split_zip(source, name)
+        return None if located is None else located[0]
+
+    located = sorted(
+        ((archive_of(name), name) for name in names),
+        key=lambda item: (item[0] is not None, str(item[0])),
+    )
+    for archive, group in groupby(located, key=lambda item: item[0]):
+        group_names = [name for _, name in group]
+        if archive is None:
+            for name in group_names:
+                yield name, _read_loose_header(source, name)
+        else:
+            yield from _read_zip_headers(source, archive, group_names)
+
+
+def _read_loose_header(source: Path, name: str) -> Dataset | Exception:
+    if ".." in PurePosixPath(name).parts:
+        return ValueError(f"Invalid DICOM name: {name!r}")
+    try:
+        return dcmread(source / name, stop_before_pixels=True)
+    except (InvalidDicomError, OSError, ValueError) as exc:
+        return exc
+
+
+def _read_zip_headers(
+    source: Path, archive: Path, names: list[str]
+) -> Iterator[tuple[str, Dataset | Exception]]:
+    prefix = len(archive.relative_to(source).as_posix()) + 1
+    try:
+        zipped = _open_zip(archive)
+    except (OSError, ValueError) as exc:
+        for name in names:
+            yield name, exc
+        return
+    limit = _max_dicom_bytes()
+    with zipped:
+        for name in names:
+            yield name, _read_zip_header(zipped, archive, name[prefix:], limit)
+
+
+def _read_zip_header(
+    zipped: zipfile.ZipFile, archive: Path, member: str, limit: int
+) -> Dataset | Exception:
+    if ".." in PurePosixPath(member).parts or not _safe_member(member):
+        return ValueError(f"Invalid zip member name: {member!r}")
+    try:
+        info = zipped.getinfo(member)
+    except KeyError:
+        return ValueError(f"{member} is not in {archive}")
+    if info.file_size > limit:
+        return ValueError(f"{member} is larger than the {limit} byte limit.")
+    try:
+        with zipped.open(info) as stream:
+            return dcmread(stream, stop_before_pixels=True)
+    except _ZIP_READ_ERRORS as exc:
+        return ValueError(f"Could not read {member} from {archive}: {exc}")
+    except (InvalidDicomError, OSError, ValueError) as exc:
+        return exc
 
 
 def source_path(source: Path, name: str) -> str:

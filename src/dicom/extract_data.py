@@ -3,6 +3,7 @@
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from io import BytesIO
 
 import numpy as np
 import numpy.typing as npt
@@ -32,14 +33,16 @@ class DicomSeriesPreview:
 @dataclass(kw_only=True, frozen=True)
 class DicomSeriesDisplay:
     """
-    Up to two endpoint figures and metadata dictionaries in dataset input order.
+    Up to two endpoint frames, figures, and metadata dictionaries in input order.
 
     Each metadata dictionary maps a tag string to its metadata_rows entry.
     Tags preserve private fields whose keywords may be empty or duplicated.
-    Figures and nested dictionaries remain mutable despite the frozen wrapper.
+    Figures, frames, and nested dictionaries remain mutable despite the frozen
+    wrapper.
     """
 
     images: tuple[Figure, ...]
+    decoded_images: tuple[DicomImage, ...]
     metadata: tuple[dict[str, dict[str, str]], ...]
 
 
@@ -257,6 +260,18 @@ def image_to_figure(image: DicomImage) -> Figure:
     return figure
 
 
+def image_to_png(image: DicomImage) -> bytes:
+    """Encode a full-resolution PNG for detailed interactive inspection."""
+    rows, columns = image.pixels.shape[:2]
+    figure = image_to_figure(image)
+    figure.set_dpi(100)
+    figure.set_size_inches(columns / 100, rows / 100, forward=True)
+    figure.axes[0].set_position((0, 0, 1, 1))
+    output = BytesIO()
+    figure.savefig(output, format="png", dpi=100, pad_inches=0)
+    return output.getvalue()
+
+
 def render_series_preview(preview: DicomSeriesPreview) -> DicomSeriesDisplay:
     """
     Combine endpoint figures with tag-keyed metadata for every source dataset.
@@ -267,13 +282,17 @@ def render_series_preview(preview: DicomSeriesPreview) -> DicomSeriesDisplay:
     already decoded, so rendering never reads files or invokes a DICOM decoder.
     """
     images = []
+    decoded_images = []
     if preview.first_image is not None:
         images.append(image_to_figure(preview.first_image))
+        decoded_images.append(preview.first_image)
     if preview.last_image is not None and preview.last_image is not preview.first_image:
         images.append(image_to_figure(preview.last_image))
+        decoded_images.append(preview.last_image)
 
     return DicomSeriesDisplay(
         images=tuple(images),
+        decoded_images=tuple(decoded_images),
         metadata=tuple(
             {row["Tag"]: row for row in metadata_rows(dataset)}
             for dataset in preview.datasets
