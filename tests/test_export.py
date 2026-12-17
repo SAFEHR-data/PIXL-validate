@@ -13,7 +13,7 @@ from pixl_validate.reviews import save_review
 @pytest.mark.parametrize(
     ("first", "second", "expected"),
     [
-        pytest.param([], [], (0, 0), id="0 present, 0 added"),
+        pytest.param([], ["a.dcm"], (1, 1), id="0 present, 1 added"),
         pytest.param(["a.dcm", "b.dcm"], [], (0, 2), id="2 present, 0 added"),
         pytest.param(["a.dcm"], ["b.dcm", "c.dcm"], (2, 3), id="1 present, 2 added"),
     ],
