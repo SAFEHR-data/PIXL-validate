@@ -165,5 +165,12 @@ _version.py
 # Generated example previews and metadata
 /outputs/
 
+# So that no real (potentially sensitive) output or input can be committed
+*.parquet
+*.sqlite3
+*.sqlite3-*
+*.dcm
+*.tmp
+
 # Personal VS Code settings
 .vscode/*
