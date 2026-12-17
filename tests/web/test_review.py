@@ -140,6 +140,24 @@ class TestReviewPage:
         assert 'aria-keyshortcuts="V"' in page
         assert "pixl_validate/review-shortcuts.js" in page
 
+    def test_single_instance_series_has_no_last_image(
+        self, signed_in: Client, use_case: UseCase, media_root: Path
+    ) -> None:
+        """A one-instance series renders only its first image."""
+        body = decide(signed_in, use_case, series("1.2.3.1"))
+        single = series("1.2.3.2")
+        assert f"<h2>{single}</h2>" in body
+        assert "Only one instance in this series." in body
+        assert reverse("frame", args=[single.pk, "first"]) in body
+        assert reverse("frame", args=[single.pk, "last"]) not in body
+        # Only this series' first image was rendered; the first series was never
+        # opened, and there is no last image to render.
+        assert len(list((media_root / "previews").rglob("*.png"))) == 1
+        last = signed_in.get(reverse("frame", args=[single.pk, "last"]))
+        assert last.status_code == 404  # noqa: PLR2004
+        first = signed_in.get(reverse("frame", args=[single.pk, "first"]))
+        assert first["Content-Type"] == "image/png"
+
     def test_frame_pngs_are_served_and_cached(
         self, signed_in: Client, use_case: UseCase, media_root: Path
     ) -> None:
