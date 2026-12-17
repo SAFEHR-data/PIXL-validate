@@ -8,15 +8,22 @@ on:
 
 jobs:
   tests:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - ubuntu-latest
-          - windows-latest
-        python-version:
-          - "3.14"
+    name: tests (ubuntu, Postgres)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: pixl
+          POSTGRES_PASSWORD: pixl
+          POSTGRES_DB: pixl_validate
+        # tests/settings.py defaults DATABASE_URL to localhost:5433.
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U pixl -d pixl_validate"
+          --health-interval 2s
+          --health-retries 15
 
     steps:
       - name: Checkout source
@@ -26,12 +33,12 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .tox
-          key: tox-${{ matrix.os }}-${{ hashFiles('pyproject.toml') }}
+          key: tox-ubuntu-${{ hashFiles('pyproject.toml') }}
 
       - name: Set up python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: "3.14"
           cache: pip
           cache-dependency-path: pyproject.toml
 
@@ -41,13 +48,43 @@ jobs:
       - name: Test with tox
         run: tox run
 
+  tests-windows:
+    name: tests (windows, no database)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Cache tox
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .tox
+          key: tox-windows-${{ hashFiles('pyproject.toml') }}
+
+      - name: Set up python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install dependencies
+        run: python -m pip install tox
+
+      # Service containers only run on Linux, so the web layer is tested there.
+      - name: Test library code with tox
+        run: tox run -e lib
+
   test-results:
     name: tests (3.14)
     if: ${{ always() }}
-    needs: tests
+    needs:
+      - tests
+      - tests-windows
     runs-on: ubuntu-latest
     steps:
       - name: Require all platform tests to pass
         run: |
-          echo "Platform test result: ${{ needs.tests.result }}"
+          echo "Linux: ${{ needs.tests.result }}, Windows: ${{ needs.tests-windows.result }}"
           test "${{ needs.tests.result }}" = success
+          test "${{ needs.tests-windows.result }}" = success
