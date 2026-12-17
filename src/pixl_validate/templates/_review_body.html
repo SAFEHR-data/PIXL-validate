@@ -67,34 +67,6 @@
       </div>
     </div>
 
-    <form class="decision" method="post" action="{% url 'decide' use_case.source.pk series.pk %}"
-          hx-post="{% url 'decide' use_case.source.pk series.pk %}" hx-target="#review"
-          hx-disabled-elt="find button">
-      {% csrf_token %}
-      <input type="hidden" name="content_hash" value="{{ series.content_hash }}" />
-      <input type="hidden" name="seen_review_id" value="{{ state.latest_review.pk|default:'' }}" />
-      <h3>Decision</h3>
-      {% if again %}
-        <p class="notice info">
-          Current decision: {{ state.latest_review.accepted|yesno:"Valid,Invalid" }} by
-          {{ state.latest_review.reviewer }} on {{ state.latest_review.created_at|date:"j M Y, H:i" }}.
-          Saving records a new decision that replaces it; the old one stays in the log.
-        </p>
-      {% elif state.latest_review %}
-        <p class="muted">
-          The series changed since {{ state.latest_review.reviewer }} last reviewed it, so it needs a fresh decision.
-        </p>
-      {% endif %}
-      <label for="notes">Notes (optional)</label>
-      <textarea id="notes" name="notes"></textarea>
-      <div class="buttons">
-        <button type="submit" name="decision" value="valid" aria-keyshortcuts="V">
-          Valid: no PID found <kbd>V</kbd>
-        </button>
-        <button type="submit" name="decision" value="invalid">Invalid: PID found</button>
-      </div>
-    </form>
-
     <h3>DICOM metadata</h3>
     <div class="metadata">
       <table>
@@ -106,6 +78,33 @@
         </tbody>
       </table>
     </div>
+    <form class="decision" method="post" action="{% url 'decide' use_case.source.pk series.pk %}"
+          hx-post="{% url 'decide' use_case.source.pk series.pk %}" hx-target="#review"
+          hx-disabled-elt="find button">
+      {% csrf_token %}
+      <input type="hidden" name="content_hash" value="{{ series.content_hash }}" />
+      <input type="hidden" name="seen_review_id" value="{{ state.latest_review.pk|default:'' }}" />
+      <h3>Decision</h3>
+      {% if again %}
+      <p class="notice info">
+        Current decision: {{ state.latest_review.accepted|yesno:"Valid,Invalid" }} by
+        {{ state.latest_review.reviewer }} on {{ state.latest_review.created_at|date:"j M Y, H:i" }}.
+        Saving records a new decision that replaces it; the old one stays in the log.
+      </p>
+      {% elif state.latest_review %}
+      <p class="muted">
+        The series changed since {{ state.latest_review.reviewer }} last reviewed it, so it needs a fresh decision.
+      </p>
+      {% endif %}
+      <label for="notes">Notes (optional)</label>
+      <textarea id="notes" name="notes"></textarea>
+      <div class="buttons">
+        <button type="submit" name="decision" value="valid" aria-keyshortcuts="V">
+          Valid: no PID found <kbd>V</kbd>
+        </button>
+        <button type="submit" name="decision" value="invalid">Invalid: PID found</button>
+      </div>
+    </form>
   {% endif %}
 {% elif not state.errors %}
   <p class="notice success">
