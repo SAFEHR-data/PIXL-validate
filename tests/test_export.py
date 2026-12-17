@@ -1,7 +1,9 @@
 # Copyright (c) 2026 SAFEHR Data
 """Check that exporting adds each review to the export file exactly once."""
 
+from collections.abc import Callable
 from pathlib import Path
+from unittest.mock import patch
 
 import pyarrow.parquet as pq
 import pytest
@@ -145,6 +147,68 @@ def test_two_deployments_export_to_one_folder(
     assert saved == expected, (
         f"Expected reviews with their deployments {expected}, got {saved}"
     )
+
+
+def stop_while_writing(path: Path, data: bytes) -> None:
+    """Write half the file, then stop."""
+    with path.open("wb") as file:
+        file.write(data[: len(data) // 2])
+    msg = "server stopped while writing temporary file"
+    raise OSError(msg)
+
+
+def stop_before_renaming(_path: Path, _target: Path) -> None:
+    """Stop once the temporary file is complete."""
+    msg = "server stopped after writing temporary file"
+    raise OSError(msg)
+
+
+@pytest.mark.parametrize(
+    ("method", "stop"),
+    [
+        pytest.param("write_bytes", stop_while_writing, id="while writing"),
+        pytest.param("replace", stop_before_renaming, id="after writing"),
+    ],
+)
+def test_failed_export_keeps_folder_readable(
+    tmp_path: Path, method: str, stop: Callable[..., None]
+) -> None:
+    """
+    Check that a failed export does not affect reviews exported earlier.
+
+    If the server stops during an export, a temporary file is left in the
+    shared folder. It may be half-written, or complete but not yet renamed.
+    Reading the folder must ignore it and give only the earlier reviews.
+    """
+    database, folder = tmp_path / "reviews.sqlite3", tmp_path / "export"
+
+    # Review a
+    save_review(
+        database,
+        filename="a.dcm",
+        dicom_data=b"content of dummy DICOM file",
+        validator="Vali Dator",
+        accepted=True,
+    )
+    export_a = export_reviews(database, folder, "gae-1")
+    assert export_a == (1, 1), "Review a should be exported before the failure"
+
+    # Review b (export fails)
+    save_review(
+        database,
+        filename="b.dcm",
+        dicom_data=b"content of dummy DICOM file",
+        validator="Vali Dator",
+        accepted=True,
+    )
+
+    with (
+        patch.object(Path, method, stop),
+        pytest.raises(OSError, match="server stopped"),
+    ):
+        export_reviews(database, folder, "gae-1")
+
+    assert pq.read_table(folder).num_rows == 1, "Only 1 review (a) is expected"
 
 
 def test_export_needs_deployment_id(tmp_path: Path) -> None:
