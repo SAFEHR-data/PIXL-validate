@@ -19,7 +19,8 @@ flowchart TD
 
 ## Prepare a source
 
-1. Sign in.
+1. Sign in. If Chrome warns that the connection is not private, see
+   [Accept the certificate in Chrome](deployment.md#accept-the-certificate-in-chrome).
 2. On **Sources**, find the source. Sources are discovered each time the page
    loads: each mounted folder of DICOM files, each folder of zips, and the
    included examples.

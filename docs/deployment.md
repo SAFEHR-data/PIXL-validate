@@ -85,6 +85,57 @@ docker compose up -d nginx
 HSTS is not sent, because it would stop browsers allowing anyone past the
 self-signed certificate warning.
 
+### Accept the certificate in Chrome
+
+Chrome shows **Your connection is not private**
+(`NET::ERR_CERT_AUTHORITY_INVALID`) for the self-signed certificate. Either
+accept it each session, or trust it once on each reviewer's computer.
+
+To accept it for the current session, select **Advanced**, then **Proceed to
+&lt;host&gt; (unsafe)**. Chrome asks again after a restart or after a while. If the
+**Proceed** link is missing, typing `thisisunsafe` while the warning page has
+focus bypasses it; only do this for a host whose fingerprint you have checked.
+
+To trust it permanently, copy the certificate from the server and note its
+fingerprint:
+
+```sh
+docker compose exec nginx cat /etc/nginx/tls/cert.pem > pixl-validate.crt
+docker compose exec nginx openssl x509 -noout -fingerprint -sha256 \
+    -in /etc/nginx/tls/cert.pem
+```
+
+On the reviewer's computer, check that the copied file has the same fingerprint
+before trusting it:
+
+```sh
+openssl x509 -noout -fingerprint -sha256 -in pixl-validate.crt
+```
+
+Then add it to the trust store Chrome uses, and restart Chrome:
+
+- **macOS:** open `pixl-validate.crt` to add it to the login keychain in
+  Keychain Access. Open the **PIXL Validate** certificate, expand **Trust**, set
+  **When using this certificate** to **Always Trust**, and close the window to
+  confirm with your password.
+- **Windows:** open the file and choose **Install Certificate**, then **Current
+  User**, then **Place all certificates in the following store**, and select
+  **Trusted Root Certification Authorities**. Accept the security prompt.
+- **Linux:** in Chrome, open `chrome://certificate-manager` (on older versions,
+  `chrome://settings/certificates`, then **Authorities**), import the file and
+  select **Trust this certificate for identifying websites**.
+
+The certificate only covers `localhost`, `127.0.0.1` and the names in
+`ALLOWED_HOSTS` when it was generated. Browsing to any other name shows
+`NET::ERR_CERT_COMMON_NAME_INVALID` even once trusted; add the name to
+`ALLOWED_HOSTS` and make a new certificate as above. A new certificate must be
+trusted again on every computer.
+
+Managed computers, such as Trust laptops, may not let users add trusted
+certificates. Accept the certificate each session instead, or ask IT to install
+it. For wider use, a certificate from the organisation's internal certificate
+authority avoids the warning altogether.
+
 ## Upload DICOM data over FTPS
 
 The FTPS server uses implicit FTPS (TLS from connection start, not SFTP).
