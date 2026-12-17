@@ -39,7 +39,6 @@ def series(db: None) -> Series:  # noqa: ARG001
     study = Study.objects.create(source=source, path="study.zip", study_uid="1.2.3")
     series = Series.objects.create(
         study=study,
-        key="1.2.3.4",
         series_uid="1.2.3.4",
         path="study.zip/series",
         series_number="2",
