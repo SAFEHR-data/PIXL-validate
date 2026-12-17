@@ -6,6 +6,7 @@ Every deployment-specific value comes from the environment. `SECRET_KEY` and
 `DATABASE_URL` are required; everything else has a safe production default.
 """
 
+import os
 from datetime import timedelta
 from pathlib import Path
 
@@ -30,10 +31,13 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "axes",
+    "django_tasks_db",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Serves collected static files from gunicorn, so no separate web server.
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -119,3 +123,20 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = Path(env.str("STATIC_ROOT", default=str(BASE_DIR / "outputs/static")))
 MEDIA_ROOT = Path(env.str("MEDIA_ROOT", default=str(BASE_DIR / "outputs/media")))
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"
+    },
+}
+
+# Background tasks run in the worker (`manage.py db_worker`), queued in Postgres.
+TASKS = {"default": {"BACKEND": "django_tasks_db.DatabaseBackend"}}
+
+# DICOM sources: mounted folders (os.pathsep-separated) and the included examples.
+DICOM_MOUNTS = [
+    Path(value).expanduser()
+    for value in env.str("DICOM_MOUNTS", default="").split(os.pathsep)
+    if value.strip()
+]
+EXAMPLES_DIR = Path(env.str("EXAMPLES_DIR", default=str(BASE_DIR / "outputs/examples")))

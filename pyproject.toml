@@ -42,7 +42,9 @@ classifiers = [
 dependencies = [
     "django-axes>=9.1",
     "django-environ>=0.14",
+    "django-tasks-db>=0.13",
     "django>=6.0.11,<6.1",
+    "gunicorn>=27.0.1",
     "matplotlib>=3.11.2",
     "numpy>=2.5.4",
     "psycopg[binary]>=3.3.10",
@@ -52,6 +54,7 @@ dependencies = [
     "pylibjpeg-openjpeg>=2.0",
     "pylibjpeg>=2.0",
     "streamlit[auth]>=1.66.1",
+    "whitenoise>=6.12",
 ]
 description = "Application to allow easy validation of DICOM studies and persist the output"
 dynamic = [

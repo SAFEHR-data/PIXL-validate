@@ -73,8 +73,22 @@ class UserAdmin(BaseUserAdmin):
 class SourceAdmin(admin.ModelAdmin):
     """Sources and their scan status."""
 
-    list_display = ("label", "path", "scan_status", "last_scanned_at")
-    readonly_fields = ("scan_status", "last_scanned_at", "scan_error")
+    list_display = (
+        "label",
+        "path",
+        "scan_status",
+        "last_scanned_at",
+        "missing_since",
+    )
+    readonly_fields = (
+        "scan_status",
+        "scan_started_at",
+        "last_scanned_at",
+        "scan_error",
+        "files_total",
+        "files_scanned",
+        "missing_since",
+    )
     search_fields = ("label", "path")
 
 
@@ -82,7 +96,7 @@ class SourceAdmin(admin.ModelAdmin):
 class StudyAdmin(ReadOnlyAdmin):
     """Studies found by scanning."""
 
-    list_display = ("path", "study_uid", "source")
+    list_display = ("path", "study_uid", "source", "missing_since")
     list_filter = ("source",)
     search_fields = ("path", "study_uid")
 
@@ -91,7 +105,13 @@ class StudyAdmin(ReadOnlyAdmin):
 class SeriesAdmin(ReadOnlyAdmin):
     """Series found by scanning."""
 
-    list_display = ("__str__", "modality", "instance_count", "study")
+    list_display = (
+        "__str__",
+        "modality",
+        "instance_count",
+        "study",
+        "missing_since",
+    )
     list_filter = ("modality", "study__source")
     search_fields = ("path", "series_uid", "series_description")
 
@@ -108,8 +128,8 @@ class InstanceAdmin(ReadOnlyAdmin):
 class ScanIssueAdmin(ReadOnlyAdmin):
     """Files the last scan could not read."""
 
-    list_display = ("path", "message", "source")
-    list_filter = ("source",)
+    list_display = ("severity", "path", "message", "series", "source")
+    list_filter = ("severity", "source")
 
 
 @admin.register(UseCase)

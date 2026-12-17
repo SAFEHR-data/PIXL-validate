@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path, PurePosixPath
@@ -84,9 +85,16 @@ class DicomSeriesScan:
 
 
 def scan_dicom_series(
-    source: Path, *, exclude_paths: tuple[Path, ...] = ()
+    source: Path,
+    *,
+    exclude_paths: tuple[Path, ...] = (),
+    progress: Callable[[int, int], None] | None = None,
 ) -> DicomSeriesScan:
-    """Read DICOM headers, group instances, and report layout/metadata issues."""
+    """
+    Read DICOM headers, group instances, and report layout/metadata issues.
+
+    ``progress`` is called with (headers read, total) after each header.
+    """
     listing = list_dicoms(source)
     exclusions = tuple(path.resolve() for path in exclude_paths)
     listing.names = [
@@ -99,7 +107,7 @@ def scan_dicom_series(
         for path in listing.unreadable
         if not _is_excluded(str(path.resolve()), exclusions)
     ]
-    records, warnings, errors = _read_instances(source, listing.names)
+    records, warnings, errors = _read_instances(source, listing.names, progress)
     warnings.extend(_layout_warnings(records))
     series, ordering_warnings = _group_instances(records)
     warnings.extend(ordering_warnings)
@@ -112,10 +120,16 @@ def scan_dicom_series(
 
 
 def _read_instances(
-    source: Path, names: list[str]
+    source: Path,
+    names: list[str],
+    progress: Callable[[int, int], None] | None = None,
 ) -> tuple[list[DicomInstanceRecord], list[str], list[str]]:
     """Read each DICOM header and collect per-file warnings and errors."""
-    headers = dict(read_dicom_headers(source, names))
+    headers = {}
+    for name, header in read_dicom_headers(source, names):
+        headers[name] = header
+        if progress is not None:
+            progress(len(headers), len(names))
     records = []
     warnings = []
     errors = []

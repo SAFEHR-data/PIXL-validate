@@ -9,7 +9,7 @@ HOOK ?=
 DEV_DATABASE_URL ?= postgres://pixl:pixl@localhost:5433/pixl_validate
 DJANGO = DEBUG=true SECRET_KEY=dev-only-insecure-key DATABASE_URL=$(DEV_DATABASE_URL) $(RUN) python manage.py
 
-.PHONY: help sync app db web superuser test typecheck pre-commit examples example-metadata example-sample example-series download-samples
+.PHONY: help sync app db web worker superuser test typecheck pre-commit examples example-metadata example-sample example-series download-samples
 
 help:
 	@printf '%s\n' \
@@ -17,6 +17,7 @@ help:
 	  'make app               Start the Streamlit review app' \
 	  'make db                Start the development Postgres (Docker, port 5433)' \
 	  'make web               Migrate and start the Django development server' \
+	  'make worker            Start the background task worker (scans)' \
 	  'make superuser         Create a Django administrator account' \
 	  'make download-samples  Fetch five DICOM samples for the dashboard' \
 	  'make test              Start the database and run pytest with coverage (optional ARGS="-q")' \
@@ -41,6 +42,10 @@ db:
 web: db
 	$(DJANGO) migrate
 	$(DJANGO) runserver $(ARGS)
+
+worker: db
+	$(DJANGO) migrate
+	$(DJANGO) db_worker $(ARGS)
 
 superuser: db
 	$(DJANGO) migrate

@@ -31,9 +31,13 @@ def test_ingest_model_labels(series: Series) -> None:
     assert str(series) == "2 AX T1"
     assert str(series.instances.first()) == "study.zip/series/0001.dcm"
     issue = ScanIssue.objects.create(
-        source=study.source, path="bad.dcm", message="Not DICOM"
+        source=study.source, severity="error", path="bad.dcm", message="Not DICOM"
     )
-    assert str(issue) == "bad.dcm: Not DICOM"
+    assert str(issue) == "Error: bad.dcm: Not DICOM"
+    general = ScanIssue.objects.create(
+        source=study.source, severity="warning", message="UID split"
+    )
+    assert str(general) == "Warning: UID split"
     series.series_number = series.series_description = ""
     assert str(series) == "study.zip/series"
 
@@ -54,7 +58,7 @@ def test_only_first_and_last_instances_are_stored(series: Series) -> None:
 def test_single_instance_series_is_first_and_last(series: Series) -> None:
     """One row can be both the first and the last instance."""
     single = Series.objects.create(
-        study=series.study, key="single", path="single", content_hash="d" * 64
+        study=series.study, series_uid="9.8", path="single", content_hash="d" * 64
     )
     Instance.objects.create(series=single, path="only.dcm", is_first=True, is_last=True)
     assert single.instances.get().is_last
@@ -97,7 +101,7 @@ def test_current_decision_is_the_newest_review(
     make_review(accepted=False, created_at=now - timedelta(hours=1))
     newest = make_review(accepted=True, created_at=now)
     other_series = Series.objects.create(
-        study=series.study, key="other", path="other", content_hash="c" * 64
+        study=series.study, series_uid="9.9", path="other", content_hash="c" * 64
     )
     other = make_review(series=other_series, reviewer=reviewer)
     assert set(Review.objects.current()) == {newest, other}
