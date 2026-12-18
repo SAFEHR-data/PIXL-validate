@@ -29,20 +29,7 @@ cp .env.sample .env
 ```
 
 Set `EXPORT_HOST_DIR` to the full path of a host folder for exported reviews, and
-create the folder before the first start. On Linux, the app's user (1000) must be
-able to write to it:
-
-```sh
-sudo mkdir -p /srv/pixl-exports
-sudo chown 1000 /srv/pixl-exports
-sudo chmod 700 /srv/pixl-exports
-```
-
-On macOS or in PowerShell:
-
-```sh
-mkdir ~/pixl-exports
-```
+create the folder before the first start.
 
 ## Start and create an administrator
 
@@ -85,9 +72,12 @@ in place without extraction; the app mounts the upload volume read-only.
 
 ## Exported reviews
 
-Each saved review is also exported, without the DICOM file, to a Parquet file in
-`EXPORT_HOST_DIR`. Exports can still contain patient details, so restrict access to
-the folder.
+Each saved review is also exported to `EXPORT_HOST_DIR`, without the DICOM file.
+Exports can still contain patient details, so restrict access to the folder. Each
+deployment writes its own file, so deployments can share a folder.
+
+If an export fails, the review is still saved. Check that the app can write to the
+folder, then choose **Export now** on the **Summary** page.
 
 ## Data, backup, and shutdown
 
