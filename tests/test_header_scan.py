@@ -11,7 +11,6 @@ from pydicom import Dataset
 
 from dicom.series import scan_dicom_series
 from pixl_validate import sources
-from pixl_validate.data_source import review_sources, source_fingerprint
 from pixl_validate.sources import read_dicom_headers
 from tests.test_dicom_series import make_dataset
 
@@ -138,33 +137,3 @@ def test_corrupt_member_is_a_scan_error(tmp_path: Path) -> None:
     assert not scan.series
     assert scan.errors
     assert "could not read DICOM metadata" in scan.errors[0]
-
-
-def test_review_sources_reuses_scan_until_files_change(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Serve reruns from the cache and rescan when a zip is replaced."""
-    monkeypatch.setenv("UPLOAD_DIR", str(tmp_path / "uploads"))
-    source = tmp_path / "source"
-    write_study_zip(source / "study.zip", 2)
-
-    first = review_sources(source)
-    assert review_sources(source) is first
-
-    write_study_zip(source / "study.zip", 3)
-    changed = review_sources(source)
-    assert changed is not first
-    assert len(changed.series[0].instances) == 3  # noqa: PLR2004
-
-
-def test_fingerprint_skips_excluded_and_unrelated_files(tmp_path: Path) -> None:
-    """Only DICOM files and zips outside excluded folders key the cache."""
-    write_study_zip(tmp_path / "study.zip", 1)
-    (tmp_path / "notes.txt").write_text("ignored")
-    uploads = tmp_path / "uploads"
-    uploads.mkdir()
-    (uploads / "a.dcm").write_bytes(b"a")
-
-    fingerprint = source_fingerprint(tmp_path, (uploads.resolve(),))
-
-    assert [Path(path).name for path, *_ in fingerprint] == ["study.zip"]

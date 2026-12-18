@@ -70,7 +70,7 @@ def _source_folders() -> dict[Path, str]:
         # Each folder of zipped studies, such as one extract, is its own source.
         for folder in sorted(zip_folders):
             folders.setdefault(folder, folder.relative_to(mount.parent).as_posix())
-    examples = _examples_folder()
+    examples = _examples_folder() if settings.INCLUDE_EXAMPLES else None
     if examples is not None:
         folders.setdefault(examples, EXAMPLES_LABEL)
     return folders
@@ -111,7 +111,7 @@ def discover_sources() -> DiscoveryResult:
     return result
 
 
-def claim_source(source: Source, *, queued: bool, force: bool = False) -> Source:
+def claim_source(source: Source, *, queued: bool) -> Source:
     """
     Mark a source as queued or running, refusing if a recent scan holds it.
 
@@ -128,7 +128,7 @@ def claim_source(source: Source, *, queued: bool, force: bool = False) -> Source
             locked.scan_started_at is not None
             and now - locked.scan_started_at < STALE_CLAIM
         )
-        if busy and fresh and not force:
+        if busy and fresh:
             msg = f"{locked.label} already has a {locked.scan_status} scan."
             raise ScanInProgressError(msg)
         locked.scan_status = (

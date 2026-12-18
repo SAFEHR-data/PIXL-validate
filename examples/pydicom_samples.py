@@ -9,8 +9,8 @@ from shutil import copyfile
 
 from pydicom import data, dcmread
 
-from dicom.extract_data import build_series_preview, render_series_preview
-from examples.preview_series import save_display
+from dicom.extract_data import build_series_preview
+from examples.preview_series import save_preview
 
 
 def main() -> None:
@@ -37,10 +37,9 @@ def main() -> None:
     # Each sample is a separate series. RT Dose has no InstanceNumber, so use
     # stored frame order within this single dataset explicitly.
     preview = build_series_preview([dataset], order_key=None)
-    display = render_series_preview(preview)
-    save_display(display, output)
+    metadata = save_preview(preview, output)
     copyfile(path, output / args.sample)
-    json.dump(display.metadata[0], sys.stdout, indent=2, ensure_ascii=False)
+    json.dump(metadata[0], sys.stdout, indent=2, ensure_ascii=False)
     sys.stdout.write("\n")
 
 

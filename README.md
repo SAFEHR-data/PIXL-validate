@@ -16,53 +16,63 @@
 [license-badge]:            https://img.shields.io/badge/License-MIT-yellow.svg
 <!-- prettier-ignore-end -->
 
-PIXL Validate is a prototype Streamlit app for reviewing DICOM files for
-personal identifiable data (PID). It records decisions in a local SQLite
-database and is developed with the
+PIXL Validate is a web app for checking DICOM studies for personal
+identifiable data (PID) before they are released. Reviewers look at the first
+and last image and the metadata of each series and record whether it contains
+PID. Decisions are kept in an append-only log in Postgres, with a copy of each
+reviewed file, and an audit summary can be exported as CSV or Parquet. It is
+built with Django and developed with the
 [Centre for Advanced Research Computing](https://ucl.ac.uk/arc), University
 College London.
 
-## Try the prototype
+## Try it locally
 
-Use the included pydicom test samples for a demo. Do not upload patient,
-production, or otherwise identifiable DICOM data: the app stores a copy of
-each reviewed file, and this prototype is not a validated de-identification
-tool or a production service.
+Use the generated example studies for a demo. Do not use patient, production,
+or otherwise identifiable DICOM data on a development machine: the app stores a
+copy of each reviewed file, and a **Valid** decision is not a guarantee that a
+file is de-identified.
 
-You need Python 3.14 or later, [uv](https://docs.astral.sh/uv/), and GNU Make.
-From the repository root:
+You need Python 3.14 or later, [uv](https://docs.astral.sh/uv/), GNU Make and
+Docker (for the development database). From the repository root:
 
 ```sh
 make sync
 make download-samples
-make app
+make superuser
+make web
 ```
 
-The first sample download may need internet access. On first launch, `make app`
-asks in the terminal to create an administrator if one does not exist. Open
-<http://localhost:8501>, sign in through **Admin login**, and use **Manage
-users** to create a reviewer account. Then sign in as that reviewer, choose an
-example folder on **Setup**, enter a use case, and start reviewing.
+In a second terminal, start the worker that scans DICOM sources:
 
-## Prototype behavior and limitations
+```sh
+make worker
+```
 
-The current review flow selects individual `.dcm` files and previews the
-first and last frame in each file with its DICOM metadata. A DICOM file is
-treated as a series and its containing folder as a study. Invalid decisions
-are recorded per series, and review continues with the other series in the
-folder. After all current series in the folder have been reviewed for a use
-case, the study is shown as rejected if any series' latest decision is invalid.
-Decisions and copies of reviewed files are stored in SQLite.
+Open <http://localhost:8000>, sign in with the administrator you created, and
+on **Sources** scan **Included examples**, give it a use case and choose
+**Review**.
 
-This is an early prototype, not a clinical or production system, and a
-**Valid** decision is not a guarantee that a file is de-identified. Previews do
-not apply DICOM windowing or lookup tables. Binary metadata is hidden and
-nested sequences are summarized by item count.
+## How review works
+
+- **Sources** lists every mounted folder of DICOM files or zips, plus the
+  included examples. A scan reads every DICOM header (never the pixel data) and
+  stores each study, series and the first and last instance of each series.
+- **Review** shows one series at a time, in study and series order: its first
+  and last images and the first instance's metadata. Record **Valid: no PID
+  found** or **Invalid: PID found**. A study is rejected once all its series are
+  decided and any is Invalid.
+- A decision counts only while the series' files are unchanged. If a rescan
+  finds them changed, the series returns to the queue.
+- **Summary** shows where each series stands, lets reviewers correct a decision
+  with **Review again**, and exports the full decision log.
+
+Previews do not apply DICOM windowing or lookup tables. Binary metadata is
+hidden and nested sequences are summarised by item count.
 
 ## Documentation by task
 
 - [Set up a local review](docs/setup.md)
-- [Review files and view results](docs/reviewing.md)
+- [Review series and view the summary](docs/reviewing.md)
 - [Deploy with Docker Compose](docs/deployment.md)
 - [Contribute and run checks](docs/contributing.md)
 - [API reference](docs/api.md)

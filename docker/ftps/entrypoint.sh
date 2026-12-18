@@ -13,12 +13,20 @@ echo "${FTP_USER_NAME}:${FTP_USER_PASSWORD}" | chpasswd
 chown "$FTP_USER_NAME" "$FTP_HOME"
 chmod 755 "$FTP_HOME"
 
-# Generate a throwaway self-signed certificate unless one is supplied.
+# Generate a self-signed certificate once; /etc/ssl/ftps is a volume, so the
+# same certificate (and fingerprint) is reused across restarts for two years.
+# Delete the ftps-tls volume to make a new one.
 mkdir -p /etc/ssl/ftps
-if [ ! -f /etc/ssl/ftps/server.crt ]; then
-    openssl req -x509 -newkey rsa:4096 -nodes -days 30 \
-        -subj "/CN=localhost" \
-        -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
+if [ ! -s /etc/ssl/ftps/server.crt ] || [ ! -s /etc/ssl/ftps/server.key ]; then
+    san="DNS:localhost,IP:127.0.0.1"
+    case "$FTP_PASV_ADDRESS" in
+        127.0.0.1) ;;
+        *[!0-9.]*) san="$san,DNS:$FTP_PASV_ADDRESS" ;;
+        *) san="$san,IP:$FTP_PASV_ADDRESS" ;;
+    esac
+    openssl req -x509 -newkey rsa:4096 -nodes -days 730 \
+        -subj "/CN=PIXL Validate FTPS" \
+        -addext "subjectAltName=$san" \
         -keyout /etc/ssl/ftps/server.key -out /etc/ssl/ftps/server.crt
     chmod 600 /etc/ssl/ftps/server.key
 fi

@@ -9,8 +9,7 @@ ENV UV_COMPILE_BYTECODE=1 \
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md LICENSE.md ./
 COPY src ./src
-COPY app.py manage.py ./
-COPY pages ./pages
+COPY manage.py ./
 COPY examples ./examples
 RUN uv sync --locked --no-dev
 
@@ -28,9 +27,8 @@ RUN useradd --create-home --uid 1000 pixl \
 USER pixl
 
 ENV PATH="/app/.venv/bin:$PATH" \
-    REVIEW_DB=/var/lib/pixl/reviews.sqlite3 \
     MEDIA_ROOT=/var/lib/pixl/media
 
-# 8501: Streamlit app (default command). 8000: Django (gunicorn, see compose.yaml).
-EXPOSE 8501 8000
-CMD ["streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.headless=true"]
+# gunicorn on 8000, reached only through nginx (see compose.yaml).
+EXPOSE 8000
+CMD ["gunicorn", "pixl_validate.wsgi:application", "--bind=0.0.0.0:8000", "--access-logfile=-"]
