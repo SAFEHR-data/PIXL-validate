@@ -14,8 +14,8 @@ def scan_source_task(source_id: int) -> None:
     scan_source(Source.objects.get(pk=source_id))
 
 
-def enqueue_scan(source: Source, *, force: bool = False) -> Source:
+def enqueue_scan(source: Source) -> Source:
     """Claim a source as queued and hand its scan to the worker."""
-    claimed = claim_source(source, queued=True, force=force)
+    claimed = claim_source(source, queued=True)
     scan_source_task.enqueue(claimed.pk)
     return claimed

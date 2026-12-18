@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 from django.core.management import call_command
-from django.core.management.base import CommandError
 from django.utils import timezone
 from pytest_django.fixtures import Settings
 
@@ -295,6 +294,28 @@ class TestScan:
         assert Series.objects.filter(study__source=source).count() == 1
         assert source.issues.filter(message__contains="only the first").exists()
 
+    def test_inline_scan_records_progress_and_counts(self, dicom_folder: Path) -> None:
+        """A scan run in this process stores every series and its progress."""
+        source = scan(dicom_folder)
+        assert source.scan_status == Source.ScanStatus.DONE
+        assert source.last_scanned_at is not None
+        assert source.files_scanned == source.files_total == 4  # noqa: PLR2004
+        assert (
+            Series.objects.filter(
+                study__source=source, missing_since__isnull=True
+            ).count()
+            == 2  # noqa: PLR2004
+        )
+        assert not source.issues.exists()
+
+    def test_unreadable_zip_is_a_blocking_error(self, dicom_folder: Path) -> None:
+        """A broken zip is recorded as an error, and the scan still completes."""
+        (dicom_folder / "broken.zip").write_bytes(b"not a zip")
+        source = scan(dicom_folder)
+        assert source.scan_status == Source.ScanStatus.DONE
+        assert source.issues.filter(severity=ScanIssue.Severity.ERROR).count() == 1
+        assert not source.issues.filter(severity=ScanIssue.Severity.WARNING).exists()
+
     def test_missing_folder_fails_the_scan(self, tmp_path: Path) -> None:
         """A scan of a vanished folder is recorded as failed."""
         source = source_for(tmp_path / "gone")
@@ -308,20 +329,24 @@ class TestScan:
 class TestClaim:
     """Only one scan of a source runs at a time."""
 
-    def test_fresh_claim_blocks_until_stale_or_forced(self, dicom_folder: Path) -> None:
-        """A queued or running scan blocks others for an hour, unless forced."""
+    def test_fresh_claim_blocks_until_stale(self, dicom_folder: Path) -> None:
+        """A queued or running scan blocks others for an hour."""
         source = claim_source(source_for(dicom_folder), queued=True)
         assert source.scan_status == Source.ScanStatus.QUEUED
         with pytest.raises(ScanInProgressError, match="already has a queued scan"):
             claim_source(source, queued=False)
-        assert (
-            claim_source(source, queued=False, force=True).scan_status
-            == Source.ScanStatus.RUNNING
-        )
         Source.objects.filter(pk=source.pk).update(
             scan_started_at=timezone.now() - timedelta(hours=2)
         )
         assert claim_source(source, queued=True).scan_status == Source.ScanStatus.QUEUED
+
+    def test_busy_source_cannot_be_queued_again(self, dicom_folder: Path) -> None:
+        """Queuing a source whose scan is still running is refused."""
+        source = claim_source(source_for(dicom_folder), queued=False)
+        with pytest.raises(ScanInProgressError, match="already has a running scan"):
+            enqueue_scan(source)
+        source.refresh_from_db()
+        assert source.scan_status == Source.ScanStatus.RUNNING
 
     def test_enqueued_scan_runs_in_the_worker(self, dicom_folder: Path) -> None:
         """The task scans the source it was queued for."""
@@ -332,7 +357,7 @@ class TestClaim:
 
 
 class TestCommands:
-    """The discover_sources and scan_source management commands."""
+    """The discover_sources management command."""
 
     def test_discover_sources_reports_changes(
         self, tmp_path: Path, settings: Settings
@@ -350,38 +375,6 @@ class TestCommands:
         call_command("discover_sources", stdout=out)
         assert "Missing: Included examples" in out.getvalue()
         assert "0 new, 0 unchanged, 1 missing." in out.getvalue()
-
-    def test_scan_source_inline_and_enqueued(self, dicom_folder: Path) -> None:
-        """Scans run here by default or via the task queue with --enqueue."""
-        source_for(dicom_folder)
-        out = StringIO()
-        call_command("scan_source", str(dicom_folder), stdout=out)
-        assert "4 files, 2 series, 0 errors, 0 warnings." in out.getvalue()
-        out = StringIO()
-        call_command("scan_source", str(dicom_folder), "--enqueue", stdout=out)
-        assert "Queued extract." in out.getvalue()
-
-    def test_scan_source_reports_blocking_errors(self, dicom_folder: Path) -> None:
-        """Errors found by a scan are called out."""
-        (dicom_folder / "broken.zip").write_bytes(b"not a zip")
-        source_for(dicom_folder)
-        out = StringIO()
-        call_command("scan_source", str(dicom_folder), stdout=out)
-        assert "1 errors" in out.getvalue()
-        assert "Errors block review" in out.getvalue()
-
-    def test_scan_source_failures(self, tmp_path: Path, dicom_folder: Path) -> None:
-        """Unknown folders, busy sources and failed scans exit with an error."""
-        with pytest.raises(CommandError, match="Run discover_sources first"):
-            call_command("scan_source", str(tmp_path / "unknown"))
-        source = source_for(dicom_folder)
-        claim_source(source, queued=True)
-        with pytest.raises(CommandError, match="already has a queued scan"):
-            call_command("scan_source", str(dicom_folder))
-        call_command("scan_source", str(dicom_folder), "--force", stdout=StringIO())
-        missing = source_for(tmp_path / "vanished")
-        with pytest.raises(CommandError, match="Scan of vanished failed"):
-            call_command("scan_source", missing.path)
 
 
 def test_paths_outside_the_source_stay_absolute(tmp_path: Path) -> None:
