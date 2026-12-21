@@ -79,7 +79,7 @@ class SourceAdmin(admin.ModelAdmin):
         "path",
         "scan_status",
         "last_scanned_at",
-        "missing_since",
+        "detected_missing_at",
     )
     readonly_fields = (
         "scan_status",
@@ -88,7 +88,7 @@ class SourceAdmin(admin.ModelAdmin):
         "scan_error",
         "files_total",
         "files_scanned",
-        "missing_since",
+        "detected_missing_at",
     )
     search_fields = ("label", "path")
 
@@ -97,7 +97,7 @@ class SourceAdmin(admin.ModelAdmin):
 class StudyAdmin(ReadOnlyAdmin):
     """Studies found by scanning."""
 
-    list_display = ("path", "study_uid", "source", "missing_since")
+    list_display = ("path", "study_uid", "source", "detected_missing_at")
     list_filter = ("source",)
     search_fields = ("path", "study_uid")
 
@@ -111,7 +111,7 @@ class SeriesAdmin(ReadOnlyAdmin):
         "modality",
         "instance_count",
         "study",
-        "missing_since",
+        "detected_missing_at",
     )
     list_filter = ("modality", "study__source")
     search_fields = ("path", "series_uid", "series_description")

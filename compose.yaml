@@ -1,28 +1,23 @@
 # Production deployment. Copy .env.sample to .env and set every value
 # (see docs/deployment.md).
-#
-# Two apps share one image while the Django app replaces the Streamlit one:
-# `app` (Streamlit, VALIDATE_PORT) and `web` + `worker` (Django, WEB_PORT).
 
-x-image: &image
+x-django: &django
   build:
     context: .
     args:
       HTTP_PROXY: $HTTP_PROXY
       HTTPS_PROXY: $HTTPS_PROXY
   image: pixl-validate
-
-x-django: &django
-  <<: *image
   environment:
     SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
     DATABASE_URL: postgres://pixl:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/pixl_validate
     ALLOWED_HOSTS: ${ALLOWED_HOSTS:?Set ALLOWED_HOSTS in .env}
     CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
-    # Leave false while the app is served over plain HTTP, or sign-in fails.
-    SECURE_COOKIES: ${SECURE_COOKIES:-false}
-    BEHIND_TLS_PROXY: ${BEHIND_TLS_PROXY:-false}
+    # nginx terminates HTTPS and sets X-Forwarded-Proto.
+    SECURE_COOKIES: "true"
+    BEHIND_TLS_PROXY: "true"
     DICOM_MOUNTS: /data/ftps
+    INCLUDE_EXAMPLES: ${INCLUDE_EXAMPLES:-true}
   volumes:
     - ftps-uploads:/data/ftps:ro
     - pixl-media:/var/lib/pixl/media
@@ -50,24 +45,8 @@ services:
       - "${LOCAL_IP}:21100-21110:21100-21110"
     volumes:
       - ftps-uploads:/home/${FTP_USER_NAME:-pixl_user}
-    restart: unless-stopped
-
-  app:
-    <<: *image
-    environment:
-      DICOM_MOUNTS: /data/ftps
-      SIGNUP_INVITE_CODE: ${SIGNUP_INVITE_CODE:-}
-      LOCAL_AUTH: ${LOCAL_AUTH:-true}
-      ENABLE_SSO: ${ENABLE_SSO:-false}
-      OIDC_ALLOWED_DOMAINS: ${OIDC_ALLOWED_DOMAINS:-}
-      OIDC_ALLOWED_EMAILS: ${OIDC_ALLOWED_EMAILS:-}
-    ports:
-      - "${VALIDATE_PORT}:8501"
-    volumes:
-      - ftps-uploads:/data/ftps:ro
-      - pixl-reviews:/var/lib/pixl
-    depends_on:
-      - ftps
+      # Self-signed certificate, generated once and kept for two years.
+      - ftps-tls:/etc/ssl/ftps
     restart: unless-stopped
 
   db:
@@ -93,6 +72,7 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # gunicorn, reachable only through nginx.
   web:
     <<: *django
     command:
@@ -101,15 +81,32 @@ services:
       - --bind=0.0.0.0:8000
       - --workers=${WEB_WORKERS:-3}
       - --access-logfile=-
-    ports:
-      - "${WEB_PORT:?Set WEB_PORT in .env}:8000"
 
   worker:
     <<: *django
     command: ["python", "manage.py", "db_worker"]
 
+  nginx:
+    build:
+      context: ./docker/nginx
+      args:
+        HTTP_PROXY: $HTTP_PROXY
+        HTTPS_PROXY: $HTTPS_PROXY
+    environment:
+      # Names written into the self-signed certificate when it is first made.
+      TLS_HOSTNAMES: ${ALLOWED_HOSTS:?Set ALLOWED_HOSTS in .env}
+    ports:
+      - "${WEB_PORT:?Set WEB_PORT in .env}:8443"
+    volumes:
+      # Self-signed certificate, generated once and kept for two years.
+      - pixl-tls:/etc/nginx/tls
+    depends_on:
+      - web
+    restart: unless-stopped
+
 volumes:
   ftps-uploads:
-  pixl-reviews:
+  ftps-tls:
   pixl-db:
   pixl-media:
+  pixl-tls:

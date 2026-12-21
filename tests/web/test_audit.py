@@ -130,7 +130,9 @@ class TestReviewAgain:
         assert "cannot be reviewed until it is fixed" in html.unescape(
             response.content.decode()
         )
-        Series.objects.filter(pk=target.pk).update(missing_since="2026-01-01T00:00Z")
+        Series.objects.filter(pk=target.pk).update(
+            detected_missing_at="2026-01-01T00:00Z"
+        )
         assert signed_in.get(url).status_code == HTTPStatus.NOT_FOUND
 
 

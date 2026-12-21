@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Review {{ state.use_case.source.label }} · PIXL Validate{% endblock %}
 {% block main_class %}wide{% endblock %}
 {% block content %}
@@ -8,4 +9,5 @@
     whether it contains personal identifiable data (PID).
   </p>
   <div id="review">{% include "_review_body.html" %}</div>
+  <script src="{% static 'pixl_validate/review-shortcuts.js' %}" defer></script>
 {% endblock %}
