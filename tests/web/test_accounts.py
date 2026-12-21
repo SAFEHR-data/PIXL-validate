@@ -1,12 +1,16 @@
 # Copyright (c) 2026 SAFEHR Data
 """Sign-in, lockout, password changes and account administration."""
 
+from datetime import timedelta
+from http import HTTPStatus
 from typing import Any
 
 import pytest
+from axes.models import AccessAttempt
 from django.core.exceptions import ValidationError
 from django.test import Client, RequestFactory
 from django.urls import reverse
+from django.utils import timezone
 
 from pixl_validate.forms import INVALID_LOGIN
 from pixl_validate.lockout import lockout_response
@@ -28,7 +32,7 @@ def login(client: Client, username: str, password: str = PASSWORD) -> Any:  # no
 def test_home_requires_sign_in(client: Client, db: None) -> None:  # noqa: ARG001
     """Anonymous visitors are sent to the login page."""
     response = client.get(reverse("home"))
-    assert response.status_code == 302  # noqa: PLR2004
+    assert response.status_code == HTTPStatus.FOUND
     assert response["Location"].startswith(reverse("login"))
 
 
@@ -76,7 +80,7 @@ def test_lockout_after_five_failures(client: Client, reviewer: User) -> None:  #
     for _ in range(5):
         login(client, "alice", "wrong password 1")
     response = login(client, "alice")
-    assert response.status_code == 200  # noqa: PLR2004
+    assert response.status_code == HTTPStatus.OK
     assert INVALID_LOGIN in response.content.decode()
     assert "_auth_user_id" not in client.session
     assert 'value="alice"' in response.content.decode()
@@ -111,7 +115,7 @@ def test_logout_requires_post(client: Client, reviewer: User) -> None:
     client.force_login(reviewer)
     response = client.post(reverse("logout"))
     assert response["Location"] == reverse("login")
-    assert client.get(reverse("home")).status_code == 302  # noqa: PLR2004
+    assert client.get(reverse("home")).status_code == HTTPStatus.FOUND
 
 
 def test_get_logout_is_rejected(client: Client, reviewer: User) -> None:
@@ -137,8 +141,8 @@ def test_password_change_signs_out_other_sessions(reviewer: User) -> None:
         follow=True,
     )
     assert b"Password changed" in response.content
-    assert this.get(reverse("home")).status_code == 200  # noqa: PLR2004
-    assert other.get(reverse("home")).status_code == 302  # noqa: PLR2004
+    assert this.get(reverse("home")).status_code == HTTPStatus.OK
+    assert other.get(reverse("home")).status_code == HTTPStatus.FOUND
     reviewer.refresh_from_db()
     assert reviewer.check_password(NEW_PASSWORD)
     assert not reviewer.check_password(PASSWORD)
@@ -201,7 +205,7 @@ def test_admin_login_redirects_to_the_single_login_page(client: Client) -> None:
 def test_reviewer_cannot_open_admin(client: Client, reviewer: User) -> None:
     """Only staff reach the admin site."""
     client.force_login(reviewer)
-    assert client.get(reverse("admin:index")).status_code == 302  # noqa: PLR2004
+    assert client.get(reverse("admin:index")).status_code == HTTPStatus.FOUND
 
 
 def test_admin_creates_a_reviewer(client: Client, admin_user: User) -> None:
@@ -217,7 +221,7 @@ def test_admin_creates_a_reviewer(client: Client, admin_user: User) -> None:
             "password2": NEW_PASSWORD,
         },
     )
-    assert response.status_code == 302  # noqa: PLR2004
+    assert response.status_code == HTTPStatus.FOUND
     client.logout()
     response = login(client, "Bob", NEW_PASSWORD)
     assert b"Signed in as bob" in response.content
