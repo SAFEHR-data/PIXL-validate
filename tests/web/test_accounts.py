@@ -82,6 +82,24 @@ def test_lockout_after_five_failures(client: Client, reviewer: User) -> None:  #
     assert 'value="alice"' in response.content.decode()
 
 
+def test_login_succeeds_after_lockout_expires(client: Client, reviewer: User) -> None:
+    """A locked account can sign in after the cooldown expires."""
+    for _ in range(5):
+        login(client, reviewer.username, "wrong password 1")
+
+    response = login(client, reviewer.username)
+    assert INVALID_LOGIN in response.content.decode()
+    assert "_auth_user_id" not in client.session
+
+    attempts = AccessAttempt.objects.filter(username=reviewer.username)
+    assert attempts.exists()
+    attempts.update(attempt_time=timezone.now() - timedelta(minutes=16))
+
+    response = login(client, reviewer.username)
+    assert response.redirect_chain[-1][0] == reverse("home")
+    assert client.session["_auth_user_id"] == str(reviewer.pk)
+
+
 def test_lockout_response_without_credentials(rf: RequestFactory, db: None) -> None:  # noqa: ARG001
     """A lockout with no credentials still renders an empty login form."""
     response = lockout_response(rf.post(reverse("login")), None)
@@ -94,6 +112,14 @@ def test_logout_requires_post(client: Client, reviewer: User) -> None:
     response = client.post(reverse("logout"))
     assert response["Location"] == reverse("login")
     assert client.get(reverse("home")).status_code == 302  # noqa: PLR2004
+
+
+def test_get_logout_is_rejected(client: Client, reviewer: User) -> None:
+    """GET cannot log out an authenticated user."""
+    client.force_login(reviewer)
+    response = client.get(reverse("logout"))
+    assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
+    assert client.get(reverse("home")).status_code == HTTPStatus.OK
 
 
 def test_password_change_signs_out_other_sessions(reviewer: User) -> None:
@@ -113,6 +139,19 @@ def test_password_change_signs_out_other_sessions(reviewer: User) -> None:
     assert b"Password changed" in response.content
     assert this.get(reverse("home")).status_code == 200  # noqa: PLR2004
     assert other.get(reverse("home")).status_code == 302  # noqa: PLR2004
+    reviewer.refresh_from_db()
+    assert reviewer.check_password(NEW_PASSWORD)
+    assert not reviewer.check_password(PASSWORD)
+
+    fresh = Client()
+    response = login(fresh, reviewer.username, NEW_PASSWORD)
+    assert response.redirect_chain[-1][0] == reverse("home")
+    assert fresh.session["_auth_user_id"] == str(reviewer.pk)
+
+    old_credentials = Client()
+    response = login(old_credentials, reviewer.username, PASSWORD)
+    assert INVALID_LOGIN in response.content.decode()
+    assert "_auth_user_id" not in old_credentials.session
 
 
 @pytest.mark.parametrize(
@@ -139,6 +178,9 @@ def test_password_rules(
         },
     )
     assert message in response.content.decode()
+    reviewer.refresh_from_db()
+    assert reviewer.check_password(PASSWORD)
+    assert not reviewer.check_password(password)
 
 
 def test_composition_validator_without_user() -> None:

@@ -7,6 +7,13 @@ from django.shortcuts import render
 from pixl_validate.forms import INVALID_LOGIN, LoginForm
 
 
+def lockout_username(request: HttpRequest, credentials: dict | None) -> str | None:
+    """Count case variants of a username as the same account."""
+    data = credentials if credentials is not None else request.POST
+    username = data.get("username")
+    return username.strip().casefold() if isinstance(username, str) else None
+
+
 def lockout_response(request: HttpRequest, credentials: dict | None) -> HttpResponse:
     """Re-render the login form so a lockout cannot be told apart from a typo."""
     username = (credentials or {}).get("username", "")
