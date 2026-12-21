@@ -4,6 +4,7 @@
 import importlib
 from collections.abc import Callable
 from datetime import timedelta
+from http import HTTPStatus
 
 import pytest
 from django.db import IntegrityError, transaction
@@ -64,7 +65,8 @@ def test_single_instance_series_is_first_and_last(series: Series) -> None:
     assert single.instances.get().is_last
 
 
-def test_new_source_is_not_scanned(db: None) -> None:  # noqa: ARG001
+@pytest.mark.django_db
+def test_new_source_is_not_scanned() -> None:
     """A source starts in the not-scanned state."""
     source = Source.objects.create(path="/data", label="data")
     assert source.scan_status == Source.ScanStatus.NEW
@@ -116,16 +118,16 @@ def test_reviewers_with_reviews_cannot_be_deleted(
         reviewer.delete()
 
 
-def test_admin_records_use_case_creator(
+def test_admin_edit_preserves_original_creator(
     client: Client, admin_user: User, series: Series
 ) -> None:
-    """A use case created in the admin records who created it."""
+    """An admin editing another admin's use case doesn't change `created_by` value."""
     client.force_login(admin_user)
     response = client.post(
         reverse("admin:pixl_validate_usecase_add"),
         {"source": series.study.source.pk, "name": "Audit", "description": ""},
     )
-    assert response.status_code == 302  # noqa: PLR2004
+    assert response.status_code == HTTPStatus.FOUND
     use_case = UseCase.objects.get()
     assert use_case.created_by == admin_user
     other = User.objects.create_superuser("other", "other@example.org", "x")
@@ -160,7 +162,7 @@ def test_admin_changelists_load(
     """Every admin list page renders with data in it."""
     make_review()
     client.force_login(admin_user)
-    assert client.get(reverse(f"admin:{model}_changelist")).status_code == 200  # noqa: PLR2004
+    assert client.get(reverse(f"admin:{model}_changelist")).status_code == HTTPStatus.OK
 
 
 def test_scanned_rows_and_reviews_are_read_only_in_admin(
@@ -169,12 +171,18 @@ def test_scanned_rows_and_reviews_are_read_only_in_admin(
     """The admin offers no way to add, change or delete reviews or scan results."""
     review = make_review()
     client.force_login(admin_user)
-    assert client.get(reverse("admin:pixl_validate_review_add")).status_code == 403  # noqa: PLR2004
-    assert client.get(reverse("admin:pixl_validate_series_add")).status_code == 403  # noqa: PLR2004
+    assert (
+        client.get(reverse("admin:pixl_validate_review_add")).status_code
+        == HTTPStatus.FORBIDDEN
+    )
+    assert (
+        client.get(reverse("admin:pixl_validate_series_add")).status_code
+        == HTTPStatus.FORBIDDEN
+    )
     delete = reverse("admin:pixl_validate_review_delete", args=[review.pk])
-    assert client.post(delete, {"post": "yes"}).status_code == 403  # noqa: PLR2004
+    assert client.post(delete, {"post": "yes"}).status_code == HTTPStatus.FORBIDDEN
     change = reverse("admin:pixl_validate_review_change", args=[review.pk])
-    assert client.post(change, {"notes": "edited"}).status_code == 403  # noqa: PLR2004
+    assert client.post(change, {"notes": "edited"}).status_code == HTTPStatus.FORBIDDEN
     assert Review.objects.get().notes == ""
 
 

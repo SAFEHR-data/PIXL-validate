@@ -94,6 +94,7 @@ LOGOUT_REDIRECT_URL = "login"
 AXES_FAILURE_LIMIT = 5
 AXES_COOLOFF_TIME = timedelta(minutes=15)
 AXES_LOCKOUT_PARAMETERS = ["username"]
+AXES_USERNAME_CALLABLE = "pixl_validate.lockout.lockout_username"
 # Behind the GAE proxy every request shares one IP, so locking by IP would lock
 # everyone out at once; per-account lockout matches the Streamlit app.
 SILENCED_SYSTEM_CHECKS = ["axes.W006"]

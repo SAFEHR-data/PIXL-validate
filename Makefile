@@ -6,7 +6,7 @@ UV ?= uv
 RUN = $(UV) run --locked --group test
 ARGS ?=
 HOOK ?=
-DEV_DATABASE_URL ?= postgres://pixl:pixl@localhost:5433/pixl_validate
+DEV_DATABASE_URL ?= postgres://pixl:pixl@127.0.0.1:5433/pixl_validate
 DJANGO = DEBUG=true SECRET_KEY=dev-only-insecure-key DATABASE_URL=$(DEV_DATABASE_URL) $(RUN) python manage.py
 
 .PHONY: help sync app db web worker superuser test typecheck pre-commit examples example-metadata example-sample example-series download-samples
