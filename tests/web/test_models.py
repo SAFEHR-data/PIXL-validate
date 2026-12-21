@@ -112,10 +112,10 @@ def test_reviewers_with_reviews_cannot_be_deleted(
         reviewer.delete()
 
 
-def test_admin_records_use_case_creator(
+def test_admin_edit_preserves_original_creator(
     client: Client, admin_user: User, series: Series
 ) -> None:
-    """A use case created in the admin records who created it."""
+    """An admin editing another admin's use case preserves the original `created_by` value."""
     client.force_login(admin_user)
     response = client.post(
         reverse("admin:pixl_validate_usecase_add"),
