@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path, PurePosixPath
@@ -84,9 +85,16 @@ class DicomSeriesScan:
 
 
 def scan_dicom_series(
-    source: Path, *, exclude_paths: tuple[Path, ...] = ()
+    source: Path,
+    *,
+    exclude_paths: tuple[Path, ...] = (),
+    progress: Callable[[int, int], None] | None = None,
 ) -> DicomSeriesScan:
-    """Read DICOM headers, group instances, and report layout/metadata issues."""
+    """
+    Read DICOM headers, group instances, and report layout/metadata issues.
+
+    ``progress`` is called with (headers read, total) after each header.
+    """
     listing = list_dicoms(source)
     exclusions = tuple(path.resolve() for path in exclude_paths)
     listing.names = [
@@ -99,7 +107,7 @@ def scan_dicom_series(
         for path in listing.unreadable
         if not _is_excluded(str(path.resolve()), exclusions)
     ]
-    records, warnings, errors = _read_instances(source, listing.names)
+    records, warnings, errors = _read_instances(source, listing.names, progress)
     warnings.extend(_layout_warnings(records))
     series, ordering_warnings = _group_instances(records)
     warnings.extend(ordering_warnings)
@@ -112,32 +120,40 @@ def scan_dicom_series(
 
 
 def _read_instances(
-    source: Path, names: list[str]
+    source: Path,
+    names: list[str],
+    progress: Callable[[int, int], None] | None = None,
 ) -> tuple[list[DicomInstanceRecord], list[str], list[str]]:
     """Read each DICOM header and collect per-file warnings and errors."""
-    headers = dict(read_dicom_headers(source, names))
+    headers = {}
+    for name, header in read_dicom_headers(source, names):
+        headers[name] = header
+        if progress is not None:
+            progress(len(headers), len(names))
     records = []
     warnings = []
     errors = []
     for name in names:
-        record, file_warnings, error = _read_instance(source, name, headers[name])
+        record, file_warnings, file_errors = _read_instance(source, name, headers[name])
         warnings.extend(file_warnings)
-        if error:
-            errors.append(error)
-        elif record is not None:
+        errors.extend(file_errors)
+        if record is not None:
             records.append(record)
     return records, warnings, errors
 
 
 def _read_instance(
     source: Path, name: str, header: Dataset | Exception
-) -> tuple[DicomInstanceRecord | None, list[str], str | None]:
+) -> tuple[DicomInstanceRecord | None, list[str], list[str]]:
     """Validate one DICOM header read by ``read_dicom_headers``."""
     study_path, series_path, path_warning = _hierarchy_paths(source, name)
     warnings = [path_warning] if path_warning else []
     if isinstance(header, Exception):
-        return None, warnings, f"{name}: could not read DICOM metadata: {header}"
+        return None, warnings, [f"{name}: could not read DICOM metadata: {header}"]
     dataset = header
+    errors = []
+    if not _uid(dataset, "StudyInstanceUID"):
+        errors.append(f"{name}: missing StudyInstanceUID.")
 
     warnings.extend(_instance_warnings(dataset, name))
     record = DicomInstanceRecord(
@@ -150,14 +166,12 @@ def _read_instance(
         instance_number=_integer_value(dataset.get("InstanceNumber")),
         frame_count=_frame_count(dataset, name, warnings),
     )
-    return record, warnings, None
+    return record, warnings, errors
 
 
 def _instance_warnings(dataset: Dataset, name: str) -> list[str]:
     """Validate instance number fields and DICOM study/series identities."""
     warnings = []
-    if not _uid(dataset, "StudyInstanceUID"):
-        warnings.append(f"{name}: missing StudyInstanceUID.")
     if not _uid(dataset, "SeriesInstanceUID"):
         warnings.append(f"{name}: missing SeriesInstanceUID.")
 

@@ -232,6 +232,40 @@ def _read_zip_header(
         return exc
 
 
+def file_signatures(source: Path, names: list[str]) -> dict[str, tuple[int, int]]:
+    """
+    Cheaply fingerprint each named DICOM file without reading its contents.
+
+    Loose files give (size, mtime in ns); zip members give (size, CRC-32) from
+    the archive's directory, so a rewritten zip only changes its edited members.
+    Unreadable files are left out.
+    """
+    signatures = {}
+    archives: dict[Path, list[str]] = {}
+    for name in names:
+        located = _split_zip(source, name)
+        if located is not None:
+            archives.setdefault(located[0], []).append(name)
+            continue
+        try:
+            stat = (source / name).stat()
+        except OSError:
+            continue
+        signatures[name] = (stat.st_size, stat.st_mtime_ns)
+    for archive, members in archives.items():
+        prefix = len(archive.relative_to(source).as_posix()) + 1
+        try:
+            with _open_zip(archive) as zipped:
+                infos = {info.filename: info for info in zipped.infolist()}
+        except OSError, ValueError:
+            continue
+        for name in members:
+            info = infos.get(name[prefix:])
+            if info is not None:
+                signatures[name] = (info.file_size, info.CRC)
+    return signatures
+
+
 def source_path(source: Path, name: str) -> str:
     """Return the stable path recorded for a reviewed file, virtual inside zips."""
     located = _split_zip(source, name)

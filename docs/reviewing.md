@@ -63,8 +63,9 @@ folder names do not need to match DICOM descriptions.
 The review page reports deviations such as missing hierarchy levels, DICOMs
 outside a series folder, filename/`InstanceNumber` mismatches, multi-frame
 instances, or mixed UIDs. These are warnings and do not by themselves prevent
-review. Unreadable DICOM files are reported and block review of that source to
-avoid approving an incomplete series.
+review. Unreadable DICOM files and files with no `StudyInstanceUID` are reported
+as errors and block review of that source to avoid approving an incomplete
+series.
 
 The first and last images of a series are chosen from the filenames alone: the
 extension and any non-numeric prefix are removed, and the remaining numbers are

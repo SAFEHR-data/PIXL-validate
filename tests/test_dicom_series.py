@@ -238,12 +238,13 @@ def test_missing_metadata_and_invalid_file_are_reported(tmp_path: Path) -> None:
     assert len(scan.series) == 1
     assert scan.series[0].study_uid == scan.series[0].series_uid == ""
     assert scan.series[0].instances[0].frame_count is None
-    assert any("missing StudyInstanceUID" in item for item in scan.warnings)
+    assert any("missing StudyInstanceUID" in item for item in scan.errors)
+    assert not any("StudyInstanceUID" in item for item in scan.warnings)
     assert any("missing SeriesInstanceUID" in item for item in scan.warnings)
     assert any("invalid InstanceNumber" in item for item in scan.warnings)
     assert any("invalid NumberOfFrames" in item for item in scan.warnings)
-    assert len(scan.errors) == 1
-    assert "bad002.dcm: could not read DICOM metadata" in scan.errors[0]
+    assert len(scan.errors) == 2  # noqa: PLR2004 - Missing study UID, bad file.
+    assert any("bad002.dcm: could not read DICOM metadata" in e for e in scan.errors)
 
 
 def test_layout_reports_mixed_and_split_identities(tmp_path: Path) -> None:

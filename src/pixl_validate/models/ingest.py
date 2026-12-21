@@ -2,8 +2,10 @@
 """
 What is on disk: sources, and the studies, series and instances found in them.
 
-Rows are written by scanning a source. A study is a folder or a zip inside the
-source; a series groups instances by Series Instance UID within a study.
+Sources are created by discovery; everything else is written by scanning one.
+A study is a folder or a zip inside the source; a series groups instances by
+SeriesInstanceUID within a study. Rows are never deleted: anything a later
+discovery or scan no longer finds gets ``missing_since`` instead.
 """
 
 from typing import TYPE_CHECKING, ClassVar
@@ -31,8 +33,16 @@ class Source(models.Model):
     scan_status = models.CharField(
         max_length=16, choices=ScanStatus.choices, default=ScanStatus.NEW
     )
+    # When the current scan was claimed, reset when it actually starts running. A
+    # running scan older than an hour is treated as stale so a crashed worker cannot
+    # block the source forever; a queued scan never goes stale while it waits.
+    scan_started_at = models.DateTimeField(null=True, blank=True)
     last_scanned_at = models.DateTimeField(null=True, blank=True)
     scan_error = models.TextField(blank=True)
+    files_total = models.PositiveIntegerField(default=0)
+    files_scanned = models.PositiveIntegerField(default=0)
+    missing_since = models.DateTimeField(null=True, blank=True)
+    issues: RelatedManager[ScanIssue]  # reverse of ScanIssue.source, for type checkers
 
     class Meta:
         """Sort sources by name."""
@@ -50,6 +60,7 @@ class Study(models.Model):
     source = models.ForeignKey(Source, on_delete=models.CASCADE, related_name="studies")
     path = models.TextField()
     study_uid = models.CharField(max_length=64, blank=True)
+    missing_since = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         """One row per study path within a source."""
@@ -71,8 +82,7 @@ class Series(models.Model):
     """One DICOM series: the unit a reviewer accepts or rejects."""
 
     study = models.ForeignKey(Study, on_delete=models.CASCADE, related_name="series")
-    key = models.CharField(max_length=255)
-    series_uid = models.CharField(max_length=64, blank=True)
+    series_uid = models.CharField(max_length=64)
     path = models.TextField()
     series_number = models.CharField(max_length=16, blank=True)
     series_description = models.CharField(max_length=255, blank=True)
@@ -82,17 +92,20 @@ class Series(models.Model):
     # Every instance found on disk, though only the first and last are stored.
     instance_count = models.PositiveIntegerField(default=0)
     ordering_error = models.TextField(blank=True)
-    # Computed by the scan over all instances' paths, sizes and mtimes on disk;
-    # changes when any instance does.
+    # sha256 over every instance's path, SOP UID and file signature on disk;
+    # changes when any instance is added, removed or rewritten.
     content_hash = models.CharField(max_length=64)
+    missing_since = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        """One row per series key within a study."""
+        """One row per SeriesInstanceUID within a study."""
 
         verbose_name_plural = "series"
         ordering = ("study", "path")
         constraints: ClassVar = [
-            models.UniqueConstraint(fields=("study", "key"), name="series_unique_key"),
+            models.UniqueConstraint(
+                fields=("study", "series_uid"), name="series_unique_uid"
+            ),
         ]
 
     def __str__(self) -> str:
@@ -148,17 +161,37 @@ class Instance(models.Model):
 
 
 class ScanIssue(models.Model):
-    """A file the last scan of a source could not read; blocks review of it."""
+    """
+    A problem the last scan of a source found.
+
+    Errors (unreadable files) block review of the whole source; warnings are shown
+    in Setup and, when tied to a series, on its review panel.
+    """
+
+    class Severity(models.TextChoices):
+        """Whether the issue blocks review."""
+
+        ERROR = "error", "Error"
+        WARNING = "warning", "Warning"
 
     source = models.ForeignKey(Source, on_delete=models.CASCADE, related_name="issues")
-    path = models.TextField()
+    series = models.ForeignKey(
+        Series,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="issues",
+    )
+    severity = models.CharField(max_length=8, choices=Severity.choices)
+    path = models.TextField(blank=True)
     message = models.TextField()
 
     class Meta:
-        """Sort issues by path."""
+        """Errors first, then by path."""
 
-        ordering = ("source", "path")
+        ordering = ("source", "severity", "path")
 
     def __str__(self) -> str:
-        """Show the path and problem."""
-        return f"{self.path}: {self.message}"
+        """Show the severity, path and problem."""
+        location = f"{self.path}: " if self.path else ""
+        return f"{self.get_severity_display()}: {location}{self.message}"
