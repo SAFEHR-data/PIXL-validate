@@ -4,6 +4,7 @@
 import csv
 import html
 from collections.abc import Callable, Iterable
+from http import HTTPStatus
 from io import BytesIO, StringIO
 from pathlib import Path
 from typing import cast
@@ -130,7 +131,7 @@ class TestReviewAgain:
             response.content.decode()
         )
         Series.objects.filter(pk=target.pk).update(missing_since="2026-01-01T00:00Z")
-        assert signed_in.get(url).status_code == 404  # noqa: PLR2004
+        assert signed_in.get(url).status_code == HTTPStatus.NOT_FOUND
 
 
 class TestExports:
@@ -203,7 +204,10 @@ class TestPurge:
     def test_reviewers_cannot_purge(self, signed_in: Client, decided: UseCase) -> None:
         """Only staff may delete reviews."""
         url = reverse("purge", args=[decided.pk])
-        assert signed_in.post(url, {"confirm": "Audit"}).status_code == 403  # noqa: PLR2004
+        assert (
+            signed_in.post(url, {"confirm": "Audit"}).status_code
+            == HTTPStatus.FORBIDDEN
+        )
         assert "Delete this use case's reviews" not in page(signed_in)
         assert Review.objects.count() == 2  # noqa: PLR2004
 
