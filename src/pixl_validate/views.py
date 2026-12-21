@@ -189,11 +189,20 @@ def _review_context(state: QueueState, notice: tuple[str, str] | None = None) ->
         return context
     ends = list(series.instances.select_related("series__study__source"))
     first = next(instance for instance in ends if instance.is_first)
-    last = next(instance for instance in ends if instance.is_last)
+    # A single-instance series has one row that is both first and last: there is
+    # no separate last instance, so nothing is rendered for it.
+    last = (
+        None
+        if first.is_last
+        else next(instance for instance in ends if instance.is_last)
+    )
+    context["single_instance"] = last is None
     try:
         context["metadata"] = metadata_rows(read_instance(first, pixels=False))
         context["has_first"] = frame_png(first, last=False) is not None
-        context["has_last"] = frame_png(last, last=True) is not None
+        context["has_last"] = (
+            last is not None and frame_png(last, last=True) is not None
+        )
     except READ_ERRORS as exc:
         context["read_error"] = str(exc)
     context["series_warnings"] = series.issues.filter(
@@ -253,7 +262,8 @@ def frame(request: HttpRequest, series_id: int, position: str) -> HttpResponse: 
     instance = get_object_or_404(
         Instance.objects.select_related("series__study__source"),
         series_id=series_id,
-        **({"is_last": True} if last else {"is_first": True}),
+        # A single-instance series has no separate last instance.
+        **({"is_last": True, "is_first": False} if last else {"is_first": True}),
     )
     try:
         png = frame_png(instance, last=last)

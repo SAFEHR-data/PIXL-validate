@@ -61,6 +61,8 @@
             <img src="{% url 'frame' series.pk 'last' %}" alt="Last image of {{ series }}" />
           </a>
           <p class="muted">Click to open full size in a new tab.</p>
+        {% elif single_instance %}
+          <p class="muted">Only one instance in this series.</p>
         {% else %}
           <p>Image not found</p>
         {% endif %}
