@@ -75,16 +75,25 @@ def test_inactive_user_cannot_sign_in(client: Client, reviewer: User) -> None:
     response = login(client, "alice")
     assert INVALID_LOGIN in response.content.decode()
 
+from http import HTTPStatus
 
-def test_lockout_after_five_failures(client: Client, reviewer: User) -> None:  # noqa: ARG001
-    """After five failures even the right password is refused, indistinguishably."""
+@pytest.mark.usefixtures("reviewer")
+@pytest.mark.parametrize(
+    "username",
+    [
+        pytest.param("alice", id="same-case"),
+        pytest.param("Alice", id="different-case"),
+    ],
+)
+def test_lockout_after_five_failures(client: Client, username: str) -> None:
+    """After five failures even the right password is refused, in any case."""
     for _ in range(5):
         login(client, "alice", "wrong password 1")
-    response = login(client, "alice")
+    response = login(client, username)
     assert response.status_code == HTTPStatus.OK
     assert INVALID_LOGIN in response.content.decode()
     assert "_auth_user_id" not in client.session
-    assert 'value="alice"' in response.content.decode()
+    assert f'value="{username}"' in response.content.decode()
 
 
 def test_login_succeeds_after_lockout_expires(client: Client, reviewer: User) -> None:
