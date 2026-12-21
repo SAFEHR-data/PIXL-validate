@@ -244,6 +244,26 @@ class TestScan:
         assert series.content_hash == zipped_hash
         assert Series.objects.filter(study__source=source).count() == 2  # noqa: PLR2004
 
+    def test_scan_leaves_nested_sources_to_their_own_scans(
+        self, tmp_path: Path
+    ) -> None:
+        """A mount with loose files does not also store a nested extract's studies."""
+        staging = tmp_path / "staging"
+        write_series(staging / "study" / "series", 1, series_uid="1.2.3.4")
+        mount = tmp_path / "ftps"
+        write_series(mount, 1, study_uid="7.7", series_uid="7.7.1")
+        zip_folder(staging, mount / "extract-1" / "batch.zip")
+        nested = source_for(mount / "extract-1")
+
+        outer = scan(mount)
+
+        assert list(Series.objects.values_list("series_uid", "study__source")) == [
+            ("7.7.1", outer.pk)
+        ]
+        scan(mount / "extract-1")
+        nested.refresh_from_db()
+        assert Series.objects.get(series_uid="1.2.3.4").study.source == nested
+
     def test_series_missing_from_a_present_study_is_marked(
         self, dicom_folder: Path
     ) -> None:

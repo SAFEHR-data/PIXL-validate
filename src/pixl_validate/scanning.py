@@ -141,6 +141,20 @@ def claim_source(source: Source, *, queued: bool, force: bool = False) -> Source
     return locked
 
 
+def _nested_source_folders(source: Source) -> tuple[Path, ...]:
+    """
+    Return the folders of other sources inside this source's folder.
+
+    A mount with loose files is a source and so is each extract folder below it;
+    the outer source must leave the nested ones to their own scans.
+    """
+    folder = Path(source.path)
+    nested = (Path(path) for path in Source.objects.values_list("path", flat=True))
+    return tuple(
+        path for path in nested if path != folder and path.is_relative_to(folder)
+    )
+
+
 def scan_source(source: Source) -> None:
     """Scan a claimed source and record the outcome on it."""
     Source.objects.filter(pk=source.pk).update(scan_status=Source.ScanStatus.RUNNING)
@@ -149,7 +163,11 @@ def scan_source(source: Source) -> None:
         if not folder.is_dir():
             msg = f"Source folder {folder} is missing or unreadable."
             raise FileNotFoundError(msg)  # noqa: TRY301 - recorded below.
-        scan = scan_dicom_series(folder, progress=_progress_recorder(source))
+        scan = scan_dicom_series(
+            folder,
+            exclude_paths=_nested_source_folders(source),
+            progress=_progress_recorder(source),
+        )
         _store_scan(source, folder, scan)
     except Exception as exc:
         Source.objects.filter(pk=source.pk).update(
