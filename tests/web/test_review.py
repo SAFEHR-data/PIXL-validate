@@ -154,7 +154,7 @@ class TestReviewPage:
         # opened, and there is no last image to render.
         assert len(list((media_root / "previews").rglob("*.png"))) == 1
         last = signed_in.get(reverse("frame", args=[single.pk, "last"]))
-        assert last.status_code == 404  # noqa: PLR2004
+        assert last.status_code == HTTPStatus.NOT_FOUND
         first = signed_in.get(reverse("frame", args=[single.pk, "first"]))
         assert first["Content-Type"] == "image/png"
 
