@@ -3,6 +3,7 @@
 
 import html
 import os
+from http import HTTPStatus
 from io import BytesIO
 from pathlib import Path
 
@@ -214,7 +215,10 @@ class TestReviewPage:
         assert signed_in.get(reverse("frame", args=[first.pk, "last"])).content == (
             response.content
         )
-        assert signed_in.get(f"/series/{first.pk}/middle.png").status_code == 404  # noqa: PLR2004
+        assert (
+            signed_in.get(f"/series/{first.pk}/middle.png").status_code
+            == HTTPStatus.NOT_FOUND
+        )
         assert use_case.name == "Audit"
 
     def test_missing_images_and_unreadable_files(
@@ -229,7 +233,7 @@ class TestReviewPage:
         page = signed_in.get(review_url(use_case)).content.decode()
         assert "Image not found" in page
         last_frame = signed_in.get(reverse("frame", args=[first.pk, "last"]))
-        assert last_frame.status_code == 404  # noqa: PLR2004
+        assert last_frame.status_code == HTTPStatus.NOT_FOUND
 
         (folder / "study-a" / "series-1" / "MR001.dcm").unlink()
         page = signed_in.get(review_url(use_case)).content.decode()
@@ -237,7 +241,7 @@ class TestReviewPage:
         assert 'name="decision"' not in page
         (folder / "study-b" / "series-1" / "MR001.dcm").unlink()
         uncached = reverse("frame", args=[series("9.1").pk, "first"])
-        assert signed_in.get(uncached).status_code == 404  # noqa: PLR2004
+        assert signed_in.get(uncached).status_code == HTTPStatus.NOT_FOUND
 
 
 class TestDecisions:
