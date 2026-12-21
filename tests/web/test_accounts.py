@@ -75,7 +75,6 @@ def test_inactive_user_cannot_sign_in(client: Client, reviewer: User) -> None:
     response = login(client, "alice")
     assert INVALID_LOGIN in response.content.decode()
 
-from http import HTTPStatus
 
 @pytest.mark.usefixtures("reviewer")
 @pytest.mark.parametrize(
