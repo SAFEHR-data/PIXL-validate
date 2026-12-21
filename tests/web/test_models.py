@@ -61,7 +61,8 @@ def test_single_instance_series_is_first_and_last(series: Series) -> None:
     assert single.instances.get().is_last
 
 
-def test_new_source_is_not_scanned(db: None) -> None:  # noqa: ARG001
+@pytest.mark.django_db
+def test_new_source_is_not_scanned() -> None:
     """A source starts in the not-scanned state."""
     source = Source.objects.create(path="/data", label="data")
     assert source.scan_status == Source.ScanStatus.NEW

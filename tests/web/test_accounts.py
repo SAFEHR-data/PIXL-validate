@@ -29,7 +29,8 @@ def login(client: Client, username: str, password: str = PASSWORD) -> Any:  # no
     )
 
 
-def test_home_requires_sign_in(client: Client, db: None) -> None:  # noqa: ARG001
+@pytest.mark.django_db
+def test_home_requires_sign_in(client: Client) -> None:
     """Anonymous visitors are sent to the login page."""
     response = client.get(reverse("home"))
     assert response.status_code == HTTPStatus.FOUND
@@ -104,7 +105,8 @@ def test_login_succeeds_after_lockout_expires(client: Client, reviewer: User) ->
     assert client.session["_auth_user_id"] == str(reviewer.pk)
 
 
-def test_lockout_response_without_credentials(rf: RequestFactory, db: None) -> None:  # noqa: ARG001
+@pytest.mark.django_db
+def test_lockout_response_without_credentials(rf: RequestFactory) -> None:
     """A lockout with no credentials still renders an empty login form."""
     response = lockout_response(rf.post(reverse("login")), None)
     assert INVALID_LOGIN in response.content.decode()
