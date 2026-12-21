@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Review {{ state.use_case.source.label }} · PIXL Validate{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+  <h1>DICOM PID review</h1>
+  <p>
+    Review the first and last image and the metadata of each series, and record
+    whether it contains personal identifiable data (PID).
+  </p>
+  <div id="review">{% include "_review_body.html" %}</div>
+{% endblock %}

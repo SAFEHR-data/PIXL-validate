@@ -1,0 +1,46 @@
+{% with source=row.source %}
+<tr id="source-{{ source.pk }}"
+    {% if row.scanning %}hx-get="{% url 'source_status' source.pk %}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <td>
+    <strong>{{ source.label }}</strong><br />
+    <span class="muted">{{ source.path }}</span>
+  </td>
+  <td>
+    {% if notice %}<p class="error">{{ notice }}</p>{% endif %}
+    {{ source.get_scan_status_display }}
+    {% if row.scanning and source.files_total %}
+      : {{ source.files_scanned }} / {{ source.files_total }} files
+    {% endif %}
+    {% if source.scan_status == "done" %}
+      <br /><span class="muted">{{ source.last_scanned_at|date:"j M Y, H:i" }}</span>
+    {% endif %}
+    {% if source.scan_status == "failed" %}<br /><span class="error">{{ source.scan_error }}</span>{% endif %}
+    {% if row.errors %}<br /><span class="error">{{ row.errors }} error{{ row.errors|pluralize }} block review</span>{% endif %}
+    {% if row.warnings %}<br /><span class="muted">{{ row.warnings }} warning{{ row.warnings|pluralize }}</span>{% endif %}
+    {% if not row.scanning %}
+      <form method="post" action="{% url 'scan' source.pk %}"
+            hx-post="{% url 'scan' source.pk %}" hx-target="#source-{{ source.pk }}" hx-swap="outerHTML">
+        {% csrf_token %}
+        <button type="submit">{% if source.scan_status == "new" %}Scan{% else %}Rescan{% endif %}</button>
+      </form>
+    {% endif %}
+  </td>
+  <td>
+    <form method="post" action="{% url 'use_case' source.pk %}" class="inline-form">
+      {% csrf_token %}
+      <input name="name" value="{{ row.use_case.name|default:'' }}" maxlength="200"
+             required aria-label="Use case for {{ source.label }}" placeholder="Use case" />
+      <button type="submit">{% if row.use_case %}Rename{% else %}Save{% endif %}</button>
+    </form>
+  </td>
+  <td>
+    {% if row.reviewable %}
+      <a href="{% url 'review' source.pk %}">Review</a>
+    {% elif not row.use_case %}
+      <span class="muted">Needs a use case</span>
+    {% else %}
+      <span class="muted">Needs a scan</span>
+    {% endif %}
+  </td>
+</tr>
+{% endwith %}

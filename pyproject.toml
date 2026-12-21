@@ -47,6 +47,7 @@ dependencies = [
     "gunicorn>=27.0.1",
     "matplotlib>=3.11.2",
     "numpy>=2.5.4",
+    "pillow>=13",
     "psycopg[binary]>=3.3.10",
     "pyarrow>=26.0.0",
     "pydicom>=3.0.2",
@@ -128,6 +129,7 @@ lint.pep8-naming.classmethod-decorators = [
 
 [tool.setuptools.package-data]
 pixl_validate = [
+    "static/**/*",
     "templates/**/*.html",
 ]
 

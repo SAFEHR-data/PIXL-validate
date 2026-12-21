@@ -96,6 +96,7 @@ class Series(models.Model):
     # changes when any instance is added, removed or rewritten.
     content_hash = models.CharField(max_length=64)
     missing_since = models.DateTimeField(null=True, blank=True)
+    issues: RelatedManager[ScanIssue]  # reverse of ScanIssue.series, for type checkers
 
     class Meta:
         """One row per SeriesInstanceUID within a study."""
@@ -130,6 +131,9 @@ class Instance(models.Model):
     instance_number = models.IntegerField(null=True, blank=True)
     is_first = models.BooleanField(default=False)
     is_last = models.BooleanField(default=False)
+    # The file's size and mtime (or zip CRC-32) when scanned, as "size:value";
+    # a mismatch at review time means the file changed since the scan.
+    signature = models.CharField(max_length=64, blank=True)
 
     class Meta:
         """At most one first and one last instance per series, and nothing else."""
