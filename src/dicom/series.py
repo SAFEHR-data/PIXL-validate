@@ -134,24 +134,26 @@ def _read_instances(
     warnings = []
     errors = []
     for name in names:
-        record, file_warnings, error = _read_instance(source, name, headers[name])
+        record, file_warnings, file_errors = _read_instance(source, name, headers[name])
         warnings.extend(file_warnings)
-        if error:
-            errors.append(error)
-        elif record is not None:
+        errors.extend(file_errors)
+        if record is not None:
             records.append(record)
     return records, warnings, errors
 
 
 def _read_instance(
     source: Path, name: str, header: Dataset | Exception
-) -> tuple[DicomInstanceRecord | None, list[str], str | None]:
+) -> tuple[DicomInstanceRecord | None, list[str], list[str]]:
     """Validate one DICOM header read by ``read_dicom_headers``."""
     study_path, series_path, path_warning = _hierarchy_paths(source, name)
     warnings = [path_warning] if path_warning else []
     if isinstance(header, Exception):
-        return None, warnings, f"{name}: could not read DICOM metadata: {header}"
+        return None, warnings, [f"{name}: could not read DICOM metadata: {header}"]
     dataset = header
+    errors = []
+    if not _uid(dataset, "StudyInstanceUID"):
+        errors.append(f"{name}: missing StudyInstanceUID.")
 
     warnings.extend(_instance_warnings(dataset, name))
     record = DicomInstanceRecord(
@@ -164,14 +166,12 @@ def _read_instance(
         instance_number=_integer_value(dataset.get("InstanceNumber")),
         frame_count=_frame_count(dataset, name, warnings),
     )
-    return record, warnings, None
+    return record, warnings, errors
 
 
 def _instance_warnings(dataset: Dataset, name: str) -> list[str]:
     """Validate instance number fields and DICOM study/series identities."""
     warnings = []
-    if not _uid(dataset, "StudyInstanceUID"):
-        warnings.append(f"{name}: missing StudyInstanceUID.")
     if not _uid(dataset, "SeriesInstanceUID"):
         warnings.append(f"{name}: missing SeriesInstanceUID.")
 
