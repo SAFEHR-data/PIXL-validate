@@ -289,7 +289,9 @@ class TestDecisions:
         self, signed_in: Client, use_case: UseCase, tmp_path: Path
     ) -> None:
         """Only present series of the use case's source can be decided."""
-        Series.objects.filter(series_uid="9.1").update(missing_since=timezone.now())
+        Series.objects.filter(series_uid="9.1").update(
+            detected_missing_at=timezone.now()
+        )
         body = decide(signed_in, use_case, series("9.1"))
         assert "no longer in the source" in body
         other_folder = tmp_path / "other"
@@ -350,7 +352,7 @@ class TestIncludeExamples:
             "Included examples" not in signed_in.get(reverse("home")).content.decode()
         )
         source.refresh_from_db()
-        assert source.missing_since is not None
+        assert source.detected_missing_at is not None
         assert signed_in.get(review_url(use_case)).status_code == 404  # noqa: PLR2004
         scan_url = reverse("scan", args=[source.pk])
         assert signed_in.post(scan_url).status_code == 404  # noqa: PLR2004

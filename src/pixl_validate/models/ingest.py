@@ -5,7 +5,7 @@ What is on disk: sources, and the studies, series and instances found in them.
 Sources are created by discovery; everything else is written by scanning one.
 A study is a folder or a zip inside the source; a series groups instances by
 SeriesInstanceUID within a study. Rows are never deleted: anything a later
-discovery or scan no longer finds gets ``missing_since`` instead.
+discovery or scan no longer finds gets ``detected_missing_at`` instead.
 """
 
 from typing import TYPE_CHECKING, ClassVar
@@ -41,7 +41,7 @@ class Source(models.Model):
     scan_error = models.TextField(blank=True)
     files_total = models.PositiveIntegerField(default=0)
     files_scanned = models.PositiveIntegerField(default=0)
-    missing_since = models.DateTimeField(null=True, blank=True)
+    detected_missing_at = models.DateTimeField(null=True, blank=True)
     issues: RelatedManager[ScanIssue]  # reverse of ScanIssue.source, for type checkers
 
     class Meta:
@@ -60,7 +60,7 @@ class Study(models.Model):
     source = models.ForeignKey(Source, on_delete=models.CASCADE, related_name="studies")
     path = models.TextField()
     study_uid = models.CharField(max_length=64, blank=True)
-    missing_since = models.DateTimeField(null=True, blank=True)
+    detected_missing_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         """One row per study path within a source."""
@@ -95,7 +95,7 @@ class Series(models.Model):
     # sha256 over every instance's path, SOP UID and file signature on disk;
     # changes when any instance is added, removed or rewritten.
     content_hash = models.CharField(max_length=64)
-    missing_since = models.DateTimeField(null=True, blank=True)
+    detected_missing_at = models.DateTimeField(null=True, blank=True)
     issues: RelatedManager[ScanIssue]  # reverse of ScanIssue.series, for type checkers
 
     class Meta:

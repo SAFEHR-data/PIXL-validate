@@ -5,7 +5,7 @@ Discover DICOM sources and scan them into the database.
 Discovery only lists directories. Scanning reads every DICOM header in a source
 (reusing ``dicom.series``), then writes studies, series and each series' first
 and last instances, one transaction per study. Nothing is deleted: rows that a
-scan no longer finds are marked with ``missing_since``.
+scan no longer finds are marked with ``detected_missing_at``.
 """
 
 import hashlib
@@ -99,14 +99,14 @@ def discover_sources() -> DiscoveryResult:
                     Source.objects.create(path=str(folder), label=label)
                 )
                 continue
-            if source.missing_since is not None:
-                source.missing_since = None
-                source.save(update_fields=["missing_since"])
+            if source.detected_missing_at is not None:
+                source.detected_missing_at = None
+                source.save(update_fields=["detected_missing_at"])
             result.present.append(source)
         for source in known.values():
-            if source.missing_since is None:
-                source.missing_since = now
-                source.save(update_fields=["missing_since"])
+            if source.detected_missing_at is None:
+                source.detected_missing_at = now
+                source.save(update_fields=["detected_missing_at"])
                 result.missing.append(source)
     return result
 
@@ -224,10 +224,10 @@ def _store_scan(source: Source, folder: Path, scan: DicomSeriesScan) -> None:
     with transaction.atomic():
         seen = Study.objects.filter(source=source, path__in=list(by_study))
         gone = Study.objects.filter(source=source).exclude(pk__in=seen)
-        Series.objects.filter(study__in=gone, missing_since__isnull=True).update(
-            missing_since=now
+        Series.objects.filter(study__in=gone, detected_missing_at__isnull=True).update(
+            detected_missing_at=now
         )
-        gone.filter(missing_since__isnull=True).update(missing_since=now)
+        gone.filter(detected_missing_at__isnull=True).update(detected_missing_at=now)
         ScanIssue.objects.filter(source=source).delete()
         ScanIssue.objects.bulk_create(
             ScanIssue(
@@ -253,7 +253,7 @@ def _store_study(  # noqa: PLR0913 - one transaction's worth of context.
     study, _ = Study.objects.update_or_create(
         source=source,
         path=study_path,
-        defaults={"study_uid": records[0].study_uid, "missing_since": None},
+        defaults={"study_uid": records[0].study_uid, "detected_missing_at": None},
     )
     stored: dict[tuple[str, str], Series] = {}
     signatures = file_signatures(
@@ -272,9 +272,9 @@ def _store_study(  # noqa: PLR0913 - one transaction's worth of context.
             )
             continue
         stored[key] = _store_series(study, root, record, signatures)
-    Series.objects.filter(study=study, missing_since__isnull=True).exclude(
+    Series.objects.filter(study=study, detected_missing_at__isnull=True).exclude(
         pk__in=[series.pk for series in stored.values()]
-    ).update(missing_since=now)
+    ).update(detected_missing_at=now)
     return stored
 
 
@@ -298,7 +298,7 @@ def _store_series(
             "instance_count": len(record.instances),
             "ordering_error": record.ordering_error or "",
             "content_hash": _content_hash(record, signatures),
-            "missing_since": None,
+            "detected_missing_at": None,
         },
     )
     series.instances.all().delete()

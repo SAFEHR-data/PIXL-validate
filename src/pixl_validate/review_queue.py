@@ -46,8 +46,8 @@ def present_series(use_case: UseCase) -> list[Series]:
     return list(
         Series.objects.filter(
             study__source=use_case.source,
-            missing_since__isnull=True,
-            study__missing_since__isnull=True,
+            detected_missing_at__isnull=True,
+            study__detected_missing_at__isnull=True,
         )
         .select_related("study")
         .order_by("study__path", "path")
@@ -177,7 +177,10 @@ def _check_decidable(series: Series, use_case: UseCase) -> None:
     if series.study.source_id != use_case.source_id:
         msg = "Not saved: this series does not belong to this use case's source."
         raise DecisionRefusedError(msg)
-    if series.missing_since is not None or series.study.missing_since is not None:
+    if (
+        series.detected_missing_at is not None
+        or series.study.detected_missing_at is not None
+    ):
         msg = "Not saved: this series is no longer in the source."
         raise DecisionRefusedError(msg)
     if series.ordering_error:

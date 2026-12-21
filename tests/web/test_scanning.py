@@ -32,7 +32,7 @@ def snapshot(source: Source) -> list[tuple]:
     """Everything a scan stores for a source, for comparing two scans."""
     return [
         *Study.objects.filter(source=source).values_list(
-            "path", "study_uid", "missing_since"
+            "path", "study_uid", "detected_missing_at"
         ),
         *Series.objects.filter(study__source=source).values_list(
             "series_uid",
@@ -43,7 +43,7 @@ def snapshot(source: Source) -> list[tuple]:
             "instance_count",
             "ordering_error",
             "content_hash",
-            "missing_since",
+            "detected_missing_at",
         ),
         *Instance.objects.filter(series__study__source=source).values_list(
             "path",
@@ -114,13 +114,13 @@ class TestDiscovery:
         examples.rmdir()
         assert discover_sources().missing == [source]
         source.refresh_from_db()
-        assert source.missing_since is not None
+        assert source.detected_missing_at is not None
         assert discover_sources().missing == []
 
         examples.mkdir()
         assert discover_sources().present == [source]
         source.refresh_from_db()
-        assert source.missing_since is None
+        assert source.detected_missing_at is None
 
 
 class TestScan:
@@ -183,7 +183,7 @@ class TestScan:
         assert len(set(hashes)) == 3  # noqa: PLR2004
         assert series.instance_count == 2  # noqa: PLR2004
         other = Series.objects.get(series_uid="1.2.9.4")
-        assert other.missing_since is None
+        assert other.detected_missing_at is None
 
     def test_zip_studies_go_missing_and_come_back(self, tmp_path: Path) -> None:
         """Deleting a zip marks its study and series missing without deleting."""
@@ -206,14 +206,17 @@ class TestScan:
         archive.unlink()
         scan(extract)
         series.refresh_from_db()
-        assert series.missing_since is not None
-        assert series.study.missing_since is not None
-        assert Series.objects.get(series_uid="7.7.1").missing_since is None
+        assert series.detected_missing_at is not None
+        assert series.study.detected_missing_at is not None
+        assert Series.objects.get(series_uid="7.7.1").detected_missing_at is None
 
         zip_folder(staging, archive)
         scan(extract)
         series.refresh_from_db()
-        assert (series.missing_since, series.study.missing_since) == (None, None)
+        assert (series.detected_missing_at, series.study.detected_missing_at) == (
+            None,
+            None,
+        )
         assert series.content_hash == zipped_hash
         assert Series.objects.filter(study__source=source).count() == 2  # noqa: PLR2004
 
@@ -246,8 +249,8 @@ class TestScan:
         for path in (dicom_folder / "study-a" / "series-extra").iterdir():
             path.unlink()
         scan(dicom_folder)
-        assert Series.objects.get(series_uid="1.2.3.9").missing_since is not None
-        assert Series.objects.get(series_uid="1.2.3.4").missing_since is None
+        assert Series.objects.get(series_uid="1.2.3.9").detected_missing_at is not None
+        assert Series.objects.get(series_uid="1.2.3.4").detected_missing_at is None
 
     def test_issues_are_recorded_and_replaced(self, dicom_folder: Path) -> None:
         """Errors, warnings and series-level warnings are stored per scan."""
@@ -324,7 +327,7 @@ class TestScan:
         assert source.files_scanned == source.files_total == 4  # noqa: PLR2004
         assert (
             Series.objects.filter(
-                study__source=source, missing_since__isnull=True
+                study__source=source, detected_missing_at__isnull=True
             ).count()
             == 2  # noqa: PLR2004
         )
