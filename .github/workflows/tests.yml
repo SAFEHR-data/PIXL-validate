@@ -17,7 +17,7 @@ jobs:
           POSTGRES_USER: pixl
           POSTGRES_PASSWORD: pixl
           POSTGRES_DB: pixl_validate
-        # tests/settings.py defaults DATABASE_URL to localhost:5433.
+        # tests/settings.py defaults DATABASE_URL to 127.0.0.1:5433.
         ports:
           - 5433:5432
         options: >-

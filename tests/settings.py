@@ -5,7 +5,7 @@ import os
 
 os.environ.setdefault("SECRET_KEY", "test-only-secret-key")
 os.environ.setdefault(
-    "DATABASE_URL", "postgres://pixl:pixl@localhost:5433/pixl_validate"
+    "DATABASE_URL", "postgres://pixl:pixl@127.0.0.1:5433/pixl_validate"
 )
 
 from pixl_validate.settings import *  # noqa: F403
