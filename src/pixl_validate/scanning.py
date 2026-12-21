@@ -124,7 +124,9 @@ def claim_source(source: Source, *, queued: bool, force: bool = False) -> Source
             Source.ScanStatus.QUEUED,
             Source.ScanStatus.RUNNING,
         }
-        fresh = (
+        # A queued scan may wait behind others for longer than any timeout, so only
+        # a running scan can go stale, measured from when it actually started.
+        fresh = locked.scan_status == Source.ScanStatus.QUEUED or (
             locked.scan_started_at is not None
             and now - locked.scan_started_at < STALE_CLAIM
         )
@@ -157,7 +159,10 @@ def _nested_source_folders(source: Source) -> tuple[Path, ...]:
 
 def scan_source(source: Source) -> None:
     """Scan a claimed source and record the outcome on it."""
-    Source.objects.filter(pk=source.pk).update(scan_status=Source.ScanStatus.RUNNING)
+    # The clock for staleness starts now, not when the scan was queued.
+    Source.objects.filter(pk=source.pk).update(
+        scan_status=Source.ScanStatus.RUNNING, scan_started_at=timezone.now()
+    )
     try:
         folder = Path(source.path)
         if not folder.is_dir():

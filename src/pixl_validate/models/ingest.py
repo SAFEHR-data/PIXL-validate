@@ -33,8 +33,9 @@ class Source(models.Model):
     scan_status = models.CharField(
         max_length=16, choices=ScanStatus.choices, default=ScanStatus.NEW
     )
-    # When the current scan was claimed (queued or started); a claim older than an
-    # hour is treated as stale so a crashed worker cannot block the source forever.
+    # When the current scan was claimed, reset when it actually starts running. A
+    # running scan older than an hour is treated as stale so a crashed worker cannot
+    # block the source forever; a queued scan never goes stale while it waits.
     scan_started_at = models.DateTimeField(null=True, blank=True)
     last_scanned_at = models.DateTimeField(null=True, blank=True)
     scan_error = models.TextField(blank=True)

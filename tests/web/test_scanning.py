@@ -6,6 +6,7 @@ import zipfile
 from datetime import timedelta
 from io import StringIO
 from pathlib import Path
+from typing import Any
 
 import pytest
 from django.core.management import call_command
@@ -13,6 +14,7 @@ from django.core.management.base import CommandError
 from django.utils import timezone
 from pytest_django.fixtures import Settings
 
+from pixl_validate import scanning
 from pixl_validate.models import Instance, ScanIssue, Series, Source, Study
 from pixl_validate.scanning import (
     ScanInProgressError,
@@ -357,19 +359,52 @@ class TestClaim:
     """Only one scan of a source runs at a time."""
 
     def test_fresh_claim_blocks_until_stale_or_forced(self, dicom_folder: Path) -> None:
-        """A queued or running scan blocks others for an hour, unless forced."""
+        """A queued or running scan blocks others, unless forced or stale."""
         source = claim_source(source_for(dicom_folder), queued=True)
         assert source.scan_status == Source.ScanStatus.QUEUED
         with pytest.raises(ScanInProgressError, match="already has a queued scan"):
             claim_source(source, queued=False)
-        assert (
-            claim_source(source, queued=False, force=True).scan_status
-            == Source.ScanStatus.RUNNING
-        )
+        running = claim_source(source, queued=False, force=True)
+        assert running.scan_status == Source.ScanStatus.RUNNING
+        with pytest.raises(ScanInProgressError, match="already has a running scan"):
+            claim_source(source, queued=False)
         Source.objects.filter(pk=source.pk).update(
             scan_started_at=timezone.now() - timedelta(hours=2)
         )
         assert claim_source(source, queued=True).scan_status == Source.ScanStatus.QUEUED
+
+    def test_queued_scan_does_not_go_stale_while_waiting(
+        self, dicom_folder: Path
+    ) -> None:
+        """A scan waiting in a long queue still blocks a second claim."""
+        source = claim_source(source_for(dicom_folder), queued=True)
+        Source.objects.filter(pk=source.pk).update(
+            scan_started_at=timezone.now() - timedelta(hours=5)
+        )
+        with pytest.raises(ScanInProgressError, match="already has a queued scan"):
+            claim_source(source, queued=True)
+
+    def test_staleness_is_measured_from_when_the_scan_starts(
+        self, dicom_folder: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A scan that waited past the stale limit is fresh once it starts running."""
+        source = claim_source(source_for(dicom_folder), queued=True)
+        Source.objects.filter(pk=source.pk).update(
+            scan_started_at=timezone.now() - timedelta(hours=5)
+        )
+        seen = {}
+        real_scan = scanning.scan_dicom_series
+
+        def spy(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
+            seen["started"] = Source.objects.get(pk=source.pk).scan_started_at
+            with pytest.raises(ScanInProgressError):
+                claim_source(source, queued=True)
+            return real_scan(*args, **kwargs)
+
+        monkeypatch.setattr(scanning, "scan_dicom_series", spy)
+        scan_source(source)
+
+        assert timezone.now() - seen["started"] < timedelta(minutes=1)
 
     def test_enqueued_scan_runs_in_the_worker(self, dicom_folder: Path) -> None:
         """The task scans the source it was queued for."""
