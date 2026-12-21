@@ -57,7 +57,9 @@ def present_series(use_case: UseCase) -> list[Series]:
 def latest_reviews(use_case: UseCase) -> dict[int, Review]:
     """Map each series id to its newest review for this use case."""
     reviews = (
-        Review.objects.filter(use_case=use_case).current().select_related("reviewer")
+        Review.objects.filter(use_case=use_case)
+        .current()
+        .select_related("reviewer", "series")
     )
     return {review.series_id: review for review in reviews}
 

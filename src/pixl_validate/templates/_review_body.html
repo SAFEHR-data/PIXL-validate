@@ -74,7 +74,13 @@
       <input type="hidden" name="content_hash" value="{{ series.content_hash }}" />
       <input type="hidden" name="seen_review_id" value="{{ state.latest_review.pk|default:'' }}" />
       <h3>Decision</h3>
-      {% if state.latest_review %}
+      {% if again %}
+        <p class="notice info">
+          Current decision: {{ state.latest_review.accepted|yesno:"Valid,Invalid" }} by
+          {{ state.latest_review.reviewer }} on {{ state.latest_review.created_at|date:"j M Y, H:i" }}.
+          Saving records a new decision that replaces it; the old one stays in the log.
+        </p>
+      {% elif state.latest_review %}
         <p class="muted">
           The series changed since {{ state.latest_review.reviewer }} last reviewed it, so it needs a fresh decision.
         </p>

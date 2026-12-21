@@ -2,7 +2,6 @@
 """Discover sources and scan DICOM folders and zips into the database."""
 
 import os
-import zipfile
 from datetime import timedelta
 from io import StringIO
 from pathlib import Path
@@ -25,41 +24,9 @@ from pixl_validate.scanning import (
 )
 from pixl_validate.tasks import enqueue_scan
 from tests.test_dicom_series import make_dataset, write_dataset
+from tests.web.helpers import scan, source_for, write_series, zip_folder
 
 pytestmark = pytest.mark.django_db
-
-
-def write_series(
-    folder: Path, count: int, study_uid: str = "1.2.3", series_uid: str = "1.2.3.4"
-) -> None:
-    """Write `count` numbered instances of one series into a folder."""
-    for number in range(1, count + 1):
-        write_dataset(
-            folder / f"MR{number:03}.dcm",
-            make_dataset(study_uid=study_uid, series_uid=series_uid, instance=number),
-        )
-
-
-def zip_folder(folder: Path, archive: Path) -> None:
-    """Zip a folder's DICOM files, keeping paths relative to the folder."""
-    archive.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(archive, "w") as zipped:
-        for path in sorted(folder.rglob("*.dcm")):
-            zipped.write(path, path.relative_to(folder).as_posix())
-
-
-def source_for(folder: Path) -> Source:
-    """Create a source for a folder, as discovery would."""
-    return Source.objects.create(path=str(folder.resolve()), label=folder.name)
-
-
-def scan(folder: Path) -> Source:
-    """Discover-free helper: create a source for a folder and scan it inline."""
-    source = Source.objects.filter(path=str(folder.resolve())).first()
-    source = source or source_for(folder)
-    scan_source(claim_source(source, queued=False))
-    source.refresh_from_db()
-    return source
 
 
 def snapshot(source: Source) -> list[tuple]:
